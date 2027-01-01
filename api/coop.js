@@ -1,7 +1,7 @@
 /* Coopératives de joueurs : un objectif commun chaque semaine, un prix bonifié quand le groupe avance, une ristourne à la fin.
    Les cinq coopératives suivent exactement les mêmes règles. */
 const { q, Erreur, route, limite, joueur } = require('./_commun');
-const COOPS = ['ceresia', 'vivescia', 'emc2', 'lorca', 'caj'];
+const COOPS = ['valdorge', 'grandsillon', 'blesane', 'moissonelle', 'terrambelle'];
 /* objectif par membre actif, part comptée au plus par membre, paliers du bonus de prix */
 const OBJECTIF = 150000, PART_MAX = 450000, BONUS = (t) => t >= 1 ? 0.04 : t >= 0.75 ? 0.03 : t >= 0.5 ? 0.02 : t >= 0.25 ? 0.01 : 0;
 const LUNDI = `date_trunc('week',now() at time zone 'Europe/Paris')::date`;

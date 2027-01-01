@@ -51,6 +51,10 @@ create index if not exists joueurs_coop on joueurs(coop) where coop is not null;
 create table if not exists coop_livraisons(joueur uuid not null references joueurs(id) on delete cascade, coop text not null, semaine date not null, valeur real not null, paye boolean not null default false, primary key(joueur,semaine,coop));
 create index if not exists coop_livraisons_semaine on coop_livraisons(coop,semaine);
 create table if not exists coop_semaines(k text not null, semaine date not null, objectif real not null, primary key(k,semaine));
+/* anciens noms de coopératives remplacés par des noms inventés ; sans effet une fois fait */
+update joueurs j set coop=m.n from (values ('ceresia','valdorge'),('vivescia','grandsillon'),('emc2','blesane'),('lorca','moissonelle'),('caj','terrambelle')) m(o,n) where j.coop=m.o;
+with d as (delete from coop_livraisons where coop in ('ceresia','vivescia','emc2','lorca','caj') returning *) insert into coop_livraisons(joueur,coop,semaine,valeur,paye) select d.joueur,m.n,d.semaine,d.valeur,d.paye from d join (values ('ceresia','valdorge'),('vivescia','grandsillon'),('emc2','blesane'),('lorca','moissonelle'),('caj','terrambelle')) m(o,n) on m.o=d.coop on conflict(joueur,semaine,coop) do update set valeur=coop_livraisons.valeur+excluded.valeur;
+with d as (delete from coop_semaines where k in ('ceresia','vivescia','emc2','lorca','caj') returning *) insert into coop_semaines(k,semaine,objectif) select m.n,d.semaine,d.objectif from d join (values ('ceresia','valdorge'),('vivescia','grandsillon'),('emc2','blesane'),('lorca','moissonelle'),('caj','terrambelle')) m(o,n) on m.o=d.k on conflict do nothing;
 create table if not exists cours(k text primary key, niveau real not null, maj timestamptz not null);
 create table if not exists cours_jour(k text not null, jour date not null, indice real not null, tonnes real not null default 0, maj timestamptz not null, primary key(k,jour));
 create table if not exists cours_poids(joueur uuid primary key references joueurs(id) on delete cascade, jour date not null, valeur real not null, avant real not null default 0);
