@@ -41,6 +41,9 @@ create table if not exists lots(
   id bigint generated always as identity primary key, vendeur uuid not null references joueurs(id) on delete cascade, k text not null, n integer not null, px integer not null,
   cree timestamptz not null default now(), acheteur uuid references joueurs(id) on delete set null, paye boolean not null default false);
 create index if not exists lots_libres on lots(px) where acheteur is null;
+create table if not exists cours(k text primary key, niveau real not null, maj timestamptz not null);
+create table if not exists cours_jour(k text not null, jour date not null, indice real not null, tonnes real not null default 0, maj timestamptz not null, primary key(k,jour));
+create table if not exists cours_poids(joueur uuid primary key references joueurs(id) on delete cascade, jour date not null, valeur real not null, avant real not null default 0);
 create table if not exists essais(cle text primary key, debut timestamptz not null, n integer not null);`;
 
 const configuree = () => { if (!URL_BASE) throw new Erreur(503, 'Les comptes ne sont pas encore disponibles.'); };
