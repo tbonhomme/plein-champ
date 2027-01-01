@@ -190,7 +190,7 @@ $('carr').onclick = () => { choisi = null; dessiner(''); }; $('carx').onclick = 
 /* ---------- classement ---------- */
 let clPar = 'niveau', clZone = 'france', clNum = 0;
 const nombre = (n) => Math.round(n).toLocaleString('fr-FR'), valeurCl = (f) => clPar === 'niveau' ? 'Niveau ' + f.niveau : clPar === 'recolte' ? nombre(f.recolte) + ' t' : f.ha.toFixed(1).replace('.', ',') + ' ha';
-const ligneCl = (f) => `<div class="row ${f.moi ? 'moi' : ''}"><span class="ra r${f.rang}">${f.rang}</span><div><b>${esc(f.ferme)}${f.moi ? ' (ma ferme)' : ''}</b><small>${esc(f.pseudo)}, ${esc(f.commune)} (${esc(f.departement)})${paysDe(f)}</small></div><span class="va">${valeurCl(f)}</span></div>`;
+const ligneCl = (f) => `<div class="row ${f.moi ? 'moi' : ''}"><span class="ra r${f.rang}">${f.rang}</span><div><b>${esc(f.ferme)}${f.moi ? ' (ma ferme)' : ''}</b><small>${esc(f.pseudo)}, ${esc(f.commune)} (${esc(f.departement)})${paysDe(f)}${clPar === 'niveau' ? '<br><b>' + jeu.titre(f.niveau) + '</b>' : ''}</small></div><span class="va">${valeurCl(f)}</span></div>`;
 async function classement(par = clPar, zone = clZone) {
   const ouvert = !$('clt').hidden, num = ++clNum; clPar = par; clZone = zone; $('clt').hidden = false;
   for (const b of $('clp').children) b.className = b.dataset.par === par ? 'on' : ''; for (const b of $('clz').children) b.className = b.dataset.zone === zone ? 'on' : '';
@@ -206,7 +206,7 @@ async function classement(par = clPar, zone = clZone) {
 $('clp').onclick = (e) => { const b = e.target.closest('button'); if (b) classement(b.dataset.par, clZone); }; $('clz').onclick = (e) => { const b = e.target.closest('button'); if (b) classement(clPar, b.dataset.zone); };
 $('clx').onclick = () => { clNum++; $('clt').hidden = true; };
 /* ---------- pages : nouveautés, crédits, vie privée ---------- */
-const VERSION = '2.0', VU = 'plein-champ-version';
+const VERSION = '2.1', VU = 'plein-champ-version';
 function page(nom) {
   const a = document.querySelector(`#pgb [data-pg="${nom}"]`); if (!a) return;
   for (const x of document.querySelectorAll('#pgb article')) x.hidden = x !== a;
