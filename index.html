@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<title>Plein Champ</title>
+<meta name="description" content="Jeu agricole en 2D : choisissez la parcelle, attelez l’outil, conduisez ou laissez travailler, puis livrez à la coopérative.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icone-192.png"><link rel="apple-touch-icon" href="icone-180.png">
+<meta name="theme-color" content="#16384f"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Plein Champ">
+<meta property="og:title" content="Plein Champ"><meta property="og:description" content="Un jeu agricole à jouer au doigt."><meta property="og:type" content="website">
+<style>
+@font-face{font-family:Nunito;font-weight:600;font-display:swap;src:url(nunito-600.woff2)}
+@font-face{font-family:Nunito;font-weight:800;font-display:swap;src:url(nunito-800.woff2)}
+@font-face{font-family:Nunito;font-weight:900;font-display:swap;src:url(nunito-900.woff2)}
+@font-face{font-family:"Lilita One";font-display:swap;src:url(lilita.woff2)}
+:root{--st:env(safe-area-inset-top);--sb:env(safe-area-inset-bottom);color-scheme:light;--ink:#15293a;--nuit:#16384f;--pap:#fffaf0;--sable:#efe3c8;--sol:#f7b916;--bleu:#1f6fb8;--rouge:#cf3f2b;--ok:#2f7d32}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;background:#a5d3de;color:var(--ink);font:600 16px/1.35 Nunito,system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:manipulation}button:focus-visible{outline:3px solid var(--sol);outline-offset:2px}
+[hidden]{display:none!important}h1,h2,h3{font-family:"Lilita One",Nunito,sans-serif;font-weight:400;margin:0;line-height:1.05}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+#cv{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
+#top{position:fixed;left:0;right:0;top:0;background:var(--nuit);color:#fff;display:flex;align-items:center;gap:10px;padding:calc(5px + var(--st)) 6px 5px 12px;font-weight:900;font-size:17px;font-variant-numeric:tabular-nums}
+#top small{font-size:13px;font-weight:600;display:block;line-height:1.1;color:#bfd9e6}#top div{line-height:1.15;white-space:nowrap}#top .sp{flex:1}
+#top svg{width:30px;height:30px;flex:none}#top button{width:44px;height:42px;border-radius:10px;background:#25536f;font-weight:900;display:grid;place-items:center}
+#obj{position:fixed;left:8px;right:8px;top:calc(60px + var(--st));background:#fffaf0f2;border-radius:10px;padding:8px 12px;font-size:15px;line-height:1.25;max-width:460px;text-align:left}
+#obj b{color:#9a5b00}
+#toast{position:fixed;left:50%;top:calc(124px + var(--st));transform:translateX(-50%);background:#15293aeb;color:#fff;padding:8px 14px;border-radius:10px;font-weight:800;pointer-events:none;opacity:0;transition:opacity .25s;text-align:center;width:max-content;max-width:88%}
+.menu :is(#top,#obj,#toast,#bas){display:none}
+#bas{position:fixed;left:0;right:0;bottom:0;max-width:720px;margin:0 auto}
+#tabs{display:grid;grid-template-columns:repeat(5,1fr);background:var(--nuit);padding:4px 4px calc(5px + var(--sb));gap:4px}
+#tabs button{min-height:50px;border-radius:10px;background:none;color:#d6e7f0;font-weight:800;font-size:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;position:relative}
+#tabs svg{width:24px;height:24px}#tabs .on{background:var(--sol);color:var(--ink)}
+#tabs i{position:absolute;top:2px;right:16px;background:var(--rouge);color:#fff;border-radius:9px;min-width:18px;height:18px;font:900 13px/18px Nunito,sans-serif;text-align:center}
+#sh{background:var(--pap);border-radius:16px 16px 0 0;box-shadow:0 -3px 14px #0003;max-height:min(50dvh,430px);display:flex;flex-direction:column}
+#hd{display:flex;align-items:center;gap:10px;padding:10px 8px 6px 14px}#hd h2{font-size:23px}#hd p{margin:0;font-size:14px;line-height:1.2}#hd>div{flex:1}
+#hd button{flex:none;min-width:44px;min-height:40px;border-radius:10px;background:var(--sable);font-weight:800;padding:0 12px}
+#bd{overflow-y:auto;padding:4px 12px 14px;display:grid;grid-auto-rows:max-content;gap:10px;touch-action:pan-y;overscroll-behavior:contain}
+#bd h3{font-size:17px;margin:2px 0 -3px}#bd p{margin:0;font-size:15px}
+.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
+.card{border-radius:12px;background:#fff;box-shadow:inset 0 0 0 2px var(--sable);padding:6px 5px 7px;display:flex;flex-direction:column;align-items:center;gap:3px;font-weight:800;font-size:14px;line-height:1.12;text-align:center}
+.card img{height:50px;max-width:92px;object-fit:contain}.card small{font-size:13px;font-weight:600;color:#4b5b66}.card .pr{color:#8a5200;font-weight:900}
+.card.on{box-shadow:inset 0 0 0 3px var(--bleu);background:#e4f0fb}.card.off{background:#f1ece0}.card.off img{opacity:.45}
+.row{display:flex;align-items:center;gap:10px;background:#fff;border-radius:12px;box-shadow:inset 0 0 0 2px var(--sable);padding:7px 8px 7px 12px;width:100%;text-align:left;min-height:54px}
+.row>div{flex:1}.row b{display:block;font-weight:900;line-height:1.15}.row small{font-size:14px;line-height:1.2;display:block}.row img{width:50px;height:42px;object-fit:contain}
+.row button,.row em{flex:none;font-style:normal;min-height:42px;border-radius:10px;background:var(--bleu);color:#fff;font-weight:800;padding:0 13px;display:grid;place-items:center}.row button.r{background:#fbe3dd;color:#98240f}.row button.off{background:#8f9ba3}.row em{background:var(--sable);color:var(--ink);min-height:34px}
+.row svg{width:74px;height:30px;flex:none}
+.bar{height:8px;border-radius:5px;background:var(--sable);overflow:hidden;margin-top:4px}.bar u{display:block;height:100%;background:var(--ok)}.bar.s u{background:var(--sol)}
+.cats{display:flex;flex-wrap:wrap;gap:6px}.cats button{min-height:40px;padding:0 12px;border-radius:10px;background:var(--sable);font-weight:800;font-size:14px}.cats .on{background:var(--nuit);color:#fff}
+.go{min-height:52px;border-radius:12px;background:var(--bleu);color:#fff;font-weight:900;font-size:18px;width:100%;position:sticky;bottom:0}.go.off{background:#8f9ba3}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px}.seg button{min-height:44px;border-radius:10px;background:#fff;box-shadow:inset 0 0 0 2px var(--sable);font-weight:800;font-size:15px;line-height:1.1}.seg .on{box-shadow:inset 0 0 0 3px var(--bleu);background:#e4f0fb}
+.wa{color:#98240f;font-weight:800}
+@media(orientation:landscape) and (max-height:520px){#sh{max-height:56dvh}#obj{right:auto}#tabs button{min-height:40px;flex-direction:row;gap:6px}}
+</style>
+<div id="app" class="menu"><canvas id="cv"></canvas>
+<div id="top"><div><span id="ar">0 €</span><small>trésorerie</small></div><div><span id="stk">0 t</span><small id="stc">au silo</small></div><div class="sp"></div><div id="met"></div><div><span id="jr"></span><small id="dem"></small></div><button id="bs" aria-label="Vitesse du jeu">×1</button><button id="bp" aria-label="Pause"><svg viewBox="0 0 20 20" style="width:20px;height:20px"><path d="M4 3h4v14H4zM12 3h4v14h-4z" fill="#fff"/></svg></button></div>
+<button id="obj"></button><div id="toast" role="status"></div>
+<div id="bas"><div id="sh" hidden><div id="hd"></div><div id="bd"></div></div>
+<div id="tabs"><button data-t="champs"><svg viewBox="0 0 24 24"><path d="M2 20 7 5h10l5 15z" fill="#d9a92e"/><path d="M9 5 6 20M12 5v15M15 5l3 15" stroke="#7a4f22" stroke-width="1.6"/></svg>Champs</button><button data-t="jobs"><svg viewBox="0 0 24 24"><circle cx="8" cy="16" r="6" fill="#24313b"/><circle cx="8" cy="16" r="2.6" fill="#f7b916"/><circle cx="19" cy="18" r="4" fill="#24313b"/><path d="M5 9V3h8v6h9v5h-7c-1-4-5-6-10-5z" fill="#cf3f2b"/></svg>Chantiers<i id="nj" hidden></i></button><button data-t="mat"><svg viewBox="0 0 24 24"><path d="M2 22V9l10-6 10 6v13z" fill="#b8c4cc"/><path d="M6 22V12h12v10z" fill="#24313b"/><path d="M6 15h12M6 18h12" stroke="#b8c4cc"/></svg>Matériel</button><button data-t="elev"><svg viewBox="0 0 24 24"><path d="M3 8 1 5l5 1h12l5-1-2 3c0 6-3 14-9 14S3 14 3 8z" fill="#fbf8f2"/><path d="M5 7c3-1 5 1 4 5-3 1-5-2-4-5z" fill="#24313b"/><ellipse cx="12" cy="18" rx="5" ry="3.500" fill="#eeb0a4"/><circle cx="8.500" cy="12" r="1.200" fill="#24313b"/><circle cx="15.500" cy="12" r="1.200" fill="#24313b"/></svg>Élevage</button><button data-t="vente"><svg viewBox="0 0 24 24"><path d="M3 22V8c0-4 7-4 7 0v14zM13 22V5c0-4 8-4 8 0v17z" fill="#dfe7ec"/><path d="M3 12h7M13 10h8M13 15h8M3 17h7" stroke="#7c8d99"/></svg>Vente</button></div></div></div>
+<style>
+.ov{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:space-between;overflow-y:auto;padding:calc(max(30px,7vh) + var(--st)) 20px calc(22px + var(--sb));background:linear-gradient(#a5d3de,#a5d3de00 42%,#16384f00 62%,#16384fe6 84%)}
+.ov h1{font-size:clamp(58px,18vw,104px);line-height:.86;text-align:center;color:var(--nuit)}
+.in{width:100%;max-width:430px;margin:0 auto}.ov .in p{margin:0 0 10px;text-align:center;color:#fff;font-weight:800;text-wrap:balance}
+.big{display:block;width:100%;min-height:54px;border-radius:12px;background:var(--sol);font-weight:900;font-size:20px;margin-top:8px}.alt{background:#fff}.low{background:var(--nuit);color:#fff}
+.sheet{justify-content:center;background:#16384fb3}.sheet .in{background:var(--pap);border-radius:16px;padding:18px}.sheet h2{font-size:34px;text-align:center;margin-bottom:10px}
+.sheet dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:15px;line-height:1.25}.sheet dt{font-weight:900}.sheet dd{margin:0}
+</style>
+<style>
+#cab[hidden]{display:none}#cab>*{position:fixed}
+#mode{left:50%;transform:translateX(-50%);top:calc(50% - 176px);display:grid;grid-template-columns:1fr 1fr;background:#16384ff0;border-radius:14px;padding:4px;gap:4px;box-shadow:0 3px 10px #0004}
+#mode button{min-width:92px;min-height:46px;border-radius:11px;background:none;color:#d6e7f0;font-weight:900;font-size:17px}#mode .on{background:var(--sol);color:var(--ink)}
+#inf{left:8px;right:8px;top:calc(60px + var(--st));max-width:460px;margin:0 auto;background:#fffaf0f2;border-radius:12px;padding:7px 8px 8px 12px;display:flex;align-items:center;gap:8px}#inf>div{flex:1;line-height:1.2;font-size:15px}#inf b{display:block;font-weight:900}#inf button{min-height:42px;border-radius:10px;background:var(--sable);font-weight:800;padding:0 12px}
+#joy{left:18px;bottom:calc(22px + env(safe-area-inset-bottom));width:140px;height:140px;border-radius:50%;background:#16384f80;box-shadow:inset 0 0 0 3px #ffffffa6;touch-action:none}#joy i{position:absolute;left:42px;top:42px;width:56px;height:56px;border-radius:50%;background:#fffaf0;box-shadow:0 3px 8px #0006}
+#outi{right:18px;bottom:calc(36px + env(safe-area-inset-bottom));width:112px;height:112px;border-radius:50%;background:var(--bleu);color:#fff;font-weight:900;font-size:16px;line-height:1.1;box-shadow:0 4px 0 #134a7d}#outi.on{background:var(--ok);box-shadow:0 4px 0 #1b4f1e}
+#app.man :is(#bas,#obj){display:none}#app.pil #obj{display:none}#app.pil #toast{top:calc(128px + var(--st))}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:8px;position:sticky;bottom:0}.duo .go{position:static;line-height:1.1;font-size:17px}.duo .go:last-child:not(.off){background:var(--sol);color:var(--ink)}
+@media(max-height:520px){#mode{top:calc(50% - 74px)}#joy{width:120px;height:120px}#joy i{left:32px;top:32px}#outi{width:96px;height:96px}}
+</style>
+<div id="cab" hidden><div id="inf"><div><b id="it"></b><span id="is"></span></div><button id="sor">Quitter la vue</button></div><div id="mode"><button id="mA">Auto</button><button id="mM">Manuel</button></div><div id="joy" aria-label="Joystick de conduite"><i></i></div><button id="outi"></button></div>
+<div class="ov" id="menu"><h1>Plein Champ</h1><div class="in"><p>Choisissez la parcelle, attelez l’outil, lancez le chantier.</p><button class="big" id="play">Nouvelle ferme</button><button class="big alt" id="cont" hidden>Reprendre ma ferme</button><button class="big low" id="inst" hidden>Installer le jeu</button><p id="ios" hidden style="margin:12px 0 0;font-size:15px">Pour l’installer : dans Safari, touchez Partager, puis « Sur l’écran d’accueil ».</p></div></div>
+<div class="ov sheet" id="pause" hidden><div class="in"><h2>Pause</h2><dl><dt>Le cycle</dt><dd>labourer, herser, semer, rouler, fertiliser, désherber, récolter, puis presser la paille</dd><dt>Le rendement</dt><dd>sans engrais ou sans traitement, la récolte baisse d’environ 20 % à chaque fois</dd><dt>Conduite</dt><dd>touchez un engin pour vous placer au-dessus, puis choisissez Auto ou Manuel ; le joystick indique la direction</dd><dt>La benne</dt><dd>elle vide la moissonneuse au champ ; sans elle, la moissonneuse rentre au silo</dd><dt>La pluie</dt><dd>elle arrête la moisson, le pressage, l’engrais et le traitement</dd><dt>L’énergie</dt><dd>panneaux solaires et éoliennes rapportent chaque soir, selon la météo</dd><dt>La vente</dt><dd>les cours changent chaque jour à la coopérative</dd></dl><button class="big" id="res">Reprendre</button><button class="big low" id="snd">Son : activé</button><button class="big low" id="quit">Sauvegarder et quitter</button></div></div>
+<script src="jeu.js"></script>
+</body></html>
