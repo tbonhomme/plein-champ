@@ -1,0 +1,7 @@
+{
+  "name": "plein-champ",
+  "private": true,
+  "description": "Jeu agricole en 2D avec comptes joueurs et carte de France des fermes",
+  "engines": { "node": "22.x" },
+  "dependencies": { "pg": "8.23.1" }
+}

@@ -1,0 +1,115 @@
+/* Outils communs aux fonctions serveur : base de données, sessions, mots de passe, limites d'essais. */
+const { Pool } = require('pg');
+const crypto = require('crypto');
+const { promisify } = require('util');
+const scrypt = promisify(crypto.scrypt);
+
+const URL_BASE = process.env.DATABASE_URL || process.env.POSTGRES_URL || '';
+const DUREE_SESSION = 60; // jours
+const COOKIE = '__Host-pleinchamp';
+
+class Erreur extends Error { constructor(code, message, plus) { super(message); this.code = code; this.plus = plus; } }
+
+let pool, pret;
+const SCHEMA = `
+select pg_advisory_xact_lock(720145);
+create table if not exists joueurs(
+  id uuid primary key default gen_random_uuid(), mail text not null unique, mdp text not null, secours text not null,
+  pseudo text not null, ferme text not null, region text not null, commune text not null, commune_nom text not null,
+  departement text not null, lon real not null, lat real not null, visible boolean not null default true,
+  cree timestamptz not null default now());
+create table if not exists sessions(
+  jeton text primary key, joueur uuid not null references joueurs(id) on delete cascade, expire timestamptz not null);
+create index if not exists sessions_joueur on sessions(joueur);
+create table if not exists fermes(
+  joueur uuid primary key references joueurs(id) on delete cascade, data jsonb not null, version integer not null default 1,
+  jour integer not null, ha real not null, parcelles integer not null, vaches integer not null, maj timestamptz not null default now());
+create table if not exists essais(cle text primary key, debut timestamptz not null, n integer not null);`;
+
+const configuree = () => { if (!URL_BASE) throw new Erreur(503, 'Les comptes ne sont pas encore disponibles.'); };
+async function base() {
+  configuree();
+  pool ??= new Pool({ connectionString: URL_BASE, max: 3, idleTimeoutMillis: 10000, connectionTimeoutMillis: 8000 });
+  pret ??= (async () => {
+    const c = await pool.connect();
+    try { await c.query('begin'); await c.query(SCHEMA); await c.query('commit'); }
+    catch (e) { await c.query('rollback').catch(() => {}); throw e; }
+    finally { c.release(); }
+  })().catch((e) => { pret = null; throw e; });
+  await pret;
+  return pool;
+}
+const q = async (texte, valeurs) => (await (await base()).query(texte, valeurs)).rows;
+
+const sha = (t) => crypto.createHash('sha256').update(t).digest('hex');
+const OPT = { N: 32768, r: 8, p: 1, maxmem: 80 * 1024 * 1024 };
+async function chiffrer(mdp) {
+  const sel = crypto.randomBytes(16);
+  return `scrypt$${sel.toString('base64')}$${(await scrypt(mdp.normalize('NFKC'), sel, 32, OPT)).toString('base64')}`;
+}
+const LEURRE = `scrypt$${Buffer.alloc(16).toString('base64')}$${Buffer.alloc(32).toString('base64')}`;
+async function verifier(mdp, garde) {
+  const [, sel, attendu] = (garde || LEURRE).split('$');
+  const h = await scrypt(String(mdp).normalize('NFKC'), Buffer.from(sel, 'base64'), 32, OPT);
+  return crypto.timingSafeEqual(h, Buffer.from(attendu, 'base64')) && !!garde;
+}
+function codeSecours() {
+  const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  return Array.from({ length: 16 }, (_, i) => (i && i % 4 === 0 ? '-' : '') + A[crypto.randomInt(A.length)]).join('');
+}
+const normCode = (c) => sha(String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, ''));
+
+/* au plus max essais par fenêtre de min minutes ; la clé est hachée pour ne pas garder d'adresse IP */
+async function limite(cle, max, min) {
+  const [r] = await q(
+    `insert into essais(cle,debut,n) values($1,now(),1)
+     on conflict(cle) do update set n=case when essais.debut<now()-make_interval(mins=>$2) then 1 else essais.n+1 end,
+     debut=case when essais.debut<now()-make_interval(mins=>$2) then now() else essais.debut end returning n`, [sha(cle), min]);
+  if (r.n > max) throw new Erreur(429, 'Trop d’essais. Réessayez dans quelques minutes.');
+  if (crypto.randomInt(50) === 0) await q(`delete from essais where debut<now()-interval '1 day'`);
+}
+const ip = (req) => String(req.headers['x-real-ip'] || String(req.headers['x-forwarded-for'] || '').split(',')[0] || 'local').trim();
+
+const jeton = (req) => {
+  const m = String(req.headers.cookie || '').split(/;\s*/).find((c) => c.startsWith(COOKIE + '='));
+  return m ? m.slice(COOKIE.length + 1) : '';
+};
+async function ouvrir(res, joueur) {
+  const t = crypto.randomBytes(32).toString('base64url');
+  await q(`delete from sessions where expire<now()`);
+  await q(`insert into sessions(jeton,joueur,expire) values($1,$2,now()+make_interval(days=>$3))`, [sha(t), joueur, DUREE_SESSION]);
+  res.setHeader('Set-Cookie', `${COOKIE}=${t}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${DUREE_SESSION * 86400}`);
+}
+async function fermer(req, res) {
+  const t = jeton(req);
+  if (t) await q(`delete from sessions where jeton=$1`, [sha(t)]);
+  res.setHeader('Set-Cookie', `${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`);
+}
+async function joueur(req, obligatoire = true) {
+  const t = jeton(req);
+  const [j] = t ? await q(`select j.* from sessions s join joueurs j on j.id=s.joueur where s.jeton=$1 and s.expire>now()`, [sha(t)]) : [];
+  if (!j && obligatoire) throw new Erreur(401, 'Connectez-vous à votre compte.');
+  return j || null;
+}
+
+/* enveloppe commune : même origine exigée pour toute écriture, erreurs internes jamais renvoyées au joueur */
+const route = (f) => async (req, res) => {
+  const rep = (code, corps) => { res.statusCode = code; res.setHeader('Content-Type', 'application/json; charset=utf-8'); res.setHeader('Cache-Control', 'no-store'); res.end(JSON.stringify(corps)); };
+  try {
+    let corps = {};
+    if (req.method !== 'GET') {
+      let hote = '';
+      try { hote = new URL(req.headers.origin).host; } catch {}
+      if (!hote || hote !== req.headers.host) throw new Erreur(403, 'Requête refusée.');
+      if (!String(req.headers['content-type'] || '').startsWith('application/json')) throw new Erreur(415, 'Requête refusée.');
+      try { corps = req.body; } catch { throw new Erreur(400, 'Requête illisible.'); }
+      if (!corps || typeof corps !== 'object' || Array.isArray(corps)) throw new Erreur(400, 'Requête illisible.');
+    }
+    rep(200, await f(req, res, corps));
+  } catch (e) {
+    if (e instanceof Erreur) return rep(e.code, { erreur: e.message, ...e.plus });
+    console.error(e);
+    rep(500, { erreur: 'Le serveur a rencontré un problème. Réessayez dans un instant.' });
+  }
+};
+module.exports = { configuree, q, Erreur, route, limite, ip, chiffrer, verifier, codeSecours, normCode, ouvrir, fermer, joueur };
