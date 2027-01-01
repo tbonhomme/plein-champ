@@ -194,7 +194,7 @@ async function classement(par = clPar, zone = clZone) {
 $('clp').onclick = (e) => { const b = e.target.closest('button'); if (b) classement(b.dataset.par, clZone); }; $('clz').onclick = (e) => { const b = e.target.closest('button'); if (b) classement(clPar, b.dataset.zone); };
 $('clx').onclick = () => { clNum++; $('clt').hidden = true; };
 /* ---------- pages : nouveautés, crédits, vie privée ---------- */
-const VERSION = '1.8', VU = 'plein-champ-version';
+const VERSION = '1.9', VU = 'plein-champ-version';
 function page(nom) {
   const a = document.querySelector(`#pgb [data-pg="${nom}"]`); if (!a) return;
   for (const x of document.querySelectorAll('#pgb article')) x.hidden = x !== a;
