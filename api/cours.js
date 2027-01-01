@@ -3,7 +3,7 @@
 const { q, Erreur, route, limite, joueur } = require('./_commun');
 /* prix de base en euros la tonne, les mêmes que dans le jeu */
 const BASE = { ble: 205, orge: 188, colza: 465, mais: 182, tour: 480, soja: 445, riz: 335, mil: 390, bett: 33, pdt: 125, ara: 560 };
-const CLES = Object.keys(BASE), FOND = 50000, RARE = -0.4, TAU = 18, PENTE = 0.3, MIN = 0.7, MAX = 1.3, PAR_JOUR = 400000;
+const CLES = Object.keys(BASE), FOND = 120000, RARE = -0.4, TAU = 18, PENTE = 0.3, MIN = 0.7, MAX = 1.3, PAR_JOUR = 800000;
 /* la demande varie lentement d'un jour à l'autre, de 8 % au plus, sans dépendre des joueurs */
 const alea = (n, i) => { const x = Math.sin(n * 127.1 + i * 311.7) * 43758.5453; return (x - Math.floor(x)) * 0.16 - 0.08; };
 const demande = (i, t) => { const j = Math.floor(t), f = t - j, u = f * f * (3 - 2 * f); return alea(j, i) * (1 - u) + alea(j + 1, i) * u; };
@@ -43,6 +43,7 @@ module.exports = route(async (req, res, corps) => {
       avant=case when w.jour=excluded.jour then w.valeur else 0 end,jour=excluded.jour returning valeur-avant compte`, [j.id, total, PAR_JOUR]);
     const part = Math.min(1, Math.max(0, p.compte / total));
     if (part > 0.001) {
+      if (j.coop) await q(`insert into coop_livraisons(joueur,coop,semaine,valeur) values($1,$2,date_trunc('week',now() at time zone 'Europe/Paris')::date,$3) on conflict(joueur,semaine,coop) do update set valeur=coop_livraisons.valeur+excluded.valeur`, [j.id, j.coop, total * part]);
       const [a] = await q(`select greatest(1,count(*))::int n from fermes where maj>now()-interval '7 days'`);
       const ks = l.map((x) => x[0]).sort(), ts = ks.map((k) => v[k] * part), ns = ks.map((k, i) => ts[i] * BASE[k] / FOND / a.n);
       await q(`insert into cours(k,niveau,maj) select k,$3::real+n,now() from unnest($1::text[],$2::real[]) u(k,n)

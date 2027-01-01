@@ -46,6 +46,11 @@ create table if not exists materiels(
   cree timestamptz not null default now(), acheteur uuid references joueurs(id) on delete set null, paye boolean not null default false);
 create index if not exists materiels_vendeur on materiels(vendeur);
 create index if not exists materiels_libres on materiels(cree) where acheteur is null;
+alter table joueurs add column if not exists coop text,add column if not exists coop_le timestamptz;
+create index if not exists joueurs_coop on joueurs(coop) where coop is not null;
+create table if not exists coop_livraisons(joueur uuid not null references joueurs(id) on delete cascade, coop text not null, semaine date not null, valeur real not null, paye boolean not null default false, primary key(joueur,semaine,coop));
+create index if not exists coop_livraisons_semaine on coop_livraisons(coop,semaine);
+create table if not exists coop_semaines(k text not null, semaine date not null, objectif real not null, primary key(k,semaine));
 create table if not exists cours(k text primary key, niveau real not null, maj timestamptz not null);
 create table if not exists cours_jour(k text not null, jour date not null, indice real not null, tonnes real not null default 0, maj timestamptz not null, primary key(k,jour));
 create table if not exists cours_poids(joueur uuid primary key references joueurs(id) on delete cascade, jour date not null, valeur real not null, avant real not null default 0);

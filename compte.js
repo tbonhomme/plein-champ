@@ -104,6 +104,17 @@ async function cours(force) {
   catch (e) { if (!(e.code >= 400 && e.code < 500 && e.code !== 401)) for (const k in vt) s.vt[k] = (s.vt[k] || 0) + vt[k]; }
   finally { occupeC = false; }
 }
+/* ---------- coopérative : état du groupe, et ristourne des semaines finies ---------- */
+let coopLe = 0, occupeP = false;
+async function coop(force, corps) {
+  if (!moi || jeu.demo || document.hidden || occupeP || (!force && Date.now() - coopLe < 180000)) return; occupeP = true; coopLe = Date.now();
+  try {
+    window.COOP = corps ? await api('coop', 'POST', corps) : await api('coop');
+    if (window.COOP.ristournes && !jeu.demo) { const r = await api('coop', 'POST', { action: 'toucher' }); window.COOP.ristournes = 0; jeu.ristourneC(r.ristournes); }
+  } catch (e) { if (corps) dire(e.message); } finally { occupeP = false; jeu.panel(); }
+}
+window.coopVoir = () => { if (Date.now() - coopLe > 15000) coop(true); }; window.coopAgir = (c) => coop(true, c);
+setInterval(coop, 9000);
 window.coursVoir = () => { if (Date.now() - coursLe > 15000) cours(true); };
 setInterval(cours, 4000);
 /* ---------- entraide : chantiers proposés à tous et lots de paille ou de foin ---------- */
@@ -139,7 +150,7 @@ $('cpc').addEventListener('submit', async (ev) => {
   if ((mode === 'inscription' || mode === 'compte') && !lieu.commune) return erreur('Choisissez une région, puis une commune dans la liste.');
   const commun = { pseudo: v('cpse'), ferme: v('cfer'), region: lieu.region, commune: lieu.commune, visible: $('cvis') ? $('cvis').checked : true }; b.disabled = true; const m = mode;
   try {
-    if (m === 'supprimer') { await api('compte', 'POST', { action: 'supprimer', mdp: v('cmdp') }); moi = null; version = 0; jeu.coursJ(null); ecrire(LIEN, null); ecrire(LIEN + '-v', null); boutons(); ferme(); dire('Compte supprimé'); return; }
+    if (m === 'supprimer') { await api('compte', 'POST', { action: 'supprimer', mdp: v('cmdp') }); moi = null; version = 0; jeu.coursJ(null); window.COOP = null; ecrire(LIEN, null); ecrire(LIEN + '-v', null); boutons(); ferme(); dire('Compte supprimé'); return; }
     const r = await api('compte', 'POST', m === 'connexion' ? { action: m, mail: v('cmail'), mdp: v('cmdp') } : m === 'inscription' ? { action: m, mail: v('cmail'), mdp: v('cmdp'), ...commun } : m === 'oubli' ? { action: m, mail: v('cmail'), code: v('ccod'), mdp: v('cmdp') } : { action: 'modifier', ...commun });
     moi = r.joueur; boutons(); if (r.secours) await montrerCode(r.secours); else ferme();
     if (m !== 'compte') await rattacher(); else dire('Compte mis à jour');
@@ -156,7 +167,7 @@ async function sortir() {
   const debut = Date.now(); await envoyer(true);
   if (!conflit && dernier < debut && lire(CLE)) return 'La ferme n’a pas pu être sauvegardée en ligne. Réessayez avec du réseau avant de vous déconnecter.';
   try { await api('compte', 'POST', { action: 'deconnexion' }); } catch (x) { return x.message; }
-  moi = null; version = 0; dernier = 0; window.etaEnLigne = []; jeu.coursJ(null); coursLe = 0; for (const k of [LIEN, LIEN + '-v', CLE, AUT, MAJ]) ecrire(k, null); ferme(); boutons(); jeu.accueil(); dire('Vous êtes déconnecté'); return '';
+  moi = null; version = 0; dernier = 0; window.etaEnLigne = []; jeu.coursJ(null); coursLe = 0; window.COOP = null; coopLe = 0; for (const k of [LIEN, LIEN + '-v', CLE, AUT, MAJ]) ecrire(k, null); ferme(); boutons(); jeu.accueil(); dire('Vous êtes déconnecté'); return '';
 }
 async function quitterCompte() {
   const c = await choix('Se déconnecter ?', conflit ? 'Attention : la ferme a changé sur un autre appareil. Ce que vous avez fait ici depuis ne sera pas gardé.' : 'Vos fermes restent sauvegardées dans votre compte. Vous les retrouverez en vous reconnectant.', 'Se déconnecter', 'Rester connecté');
@@ -208,7 +219,7 @@ async function classement(par = clPar, zone = clZone) {
 $('clp').onclick = (e) => { const b = e.target.closest('button'); if (b) classement(b.dataset.par, clZone); }; $('clz').onclick = (e) => { const b = e.target.closest('button'); if (b) classement(clPar, b.dataset.zone); };
 $('clx').onclick = () => { clNum++; $('clt').hidden = true; };
 /* ---------- pages : nouveautés, crédits, vie privée ---------- */
-const VERSION = '2.5', VU = 'plein-champ-version';
+const VERSION = '2.6', VU = 'plein-champ-version';
 function page(nom) {
   const a = document.querySelector(`#pgb [data-pg="${nom}"]`); if (!a) return;
   for (const x of document.querySelectorAll('#pgb article')) x.hidden = x !== a;

@@ -75,7 +75,8 @@ module.exports = route(async (req, res, c) => {
       await limite('export:' + compte.id, 10, 60);
       const [ferme] = await q(`select * from fermes where joueur=$1`, [compte.id]), commandes = await q(`select op,montant,cree,paye,(eta=$1) as recue from commandes where eta=$1 or client=$1`, [compte.id]);
       const annonces = await q(`select op,ha,cu,montant,cree,faite,(client=$1) as demandee from annonces where client=$1 or preneur=$1`, [compte.id]), lots = await q(`select k,n,px,cree,(vendeur=$1) as vendu from lots where vendeur=$1 or acheteur=$1`, [compte.id]), materiels = await q(`select k,mq,us,px,cree,(vendeur=$1) as vendu from materiels where vendeur=$1 or acheteur=$1`, [compte.id]);
-      return { compte, ferme: ferme || null, commandes, annonces, lots, materiels };
+      const cooperative = await q(`select coop,semaine,valeur,paye from coop_livraisons where joueur=$1 order by semaine`, [compte.id]);
+      return { compte, ferme: ferme || null, commandes, annonces, lots, materiels, cooperative };
     }
     case 'supprimer': {
       const j = await joueur(req);
