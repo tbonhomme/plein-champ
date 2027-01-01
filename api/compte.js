@@ -69,6 +69,13 @@ module.exports = route(async (req, res, c) => {
         [j.id, nomDe(c.pseudo, 'Pseudo', 20), nomDe(c.ferme, 'Nom de la ferme', 30), ...lieuDe(c), c.visible !== false]);
       return { joueur: public_(n) };
     }
+    case 'exporter': {
+      /* droit d'accès et à la portabilité : tout ce qui est gardé sur le joueur, sauf les empreintes du mot de passe et du code de secours */
+      const { mdp, secours, ...compte } = await joueur(req);
+      await limite('export:' + compte.id, 10, 60);
+      const [ferme] = await q(`select * from fermes where joueur=$1`, [compte.id]), commandes = await q(`select op,montant,cree,paye,(eta=$1) as recue from commandes where eta=$1 or client=$1`, [compte.id]);
+      return { compte, ferme: ferme || null, commandes };
+    }
     case 'supprimer': {
       const j = await joueur(req);
       await limite('mail:' + j.mail, 10, 15);

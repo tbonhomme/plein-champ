@@ -6,7 +6,7 @@ module.exports = route(async (req) => {
   const j = await joueur(req), u = new URL(req.url, 'http://x').searchParams, par = u.get('par') || 'niveau';
   if (!Object.hasOwn(ORDRE, par)) throw new Erreur(400, 'Classement inconnu.');
   const l = await q(
-    `with c as (select j.id,j.pseudo,j.ferme,j.commune_nom,j.departement,f.ha,coalesce(f.niveau,1) niveau,coalesce(f.recolte,0) recolte,
+    `with c as (select j.id,j.pseudo,j.ferme,j.commune_nom,j.departement,f.ha,coalesce(f.niveau,1) niveau,coalesce(f.recolte,0) recolte,coalesce(f.pays,'fr') pays,
        rank() over (order by ${ORDRE[par]})::int rang,count(*) over ()::int total,row_number() over (order by ${ORDRE[par]},f.maj)::int n
        from joueurs j join fermes f on f.joueur=j.id where (j.visible or j.id=$1) and ($2='' or j.region=$2))
      select * from c where n<=50 or id=$1 order by n`, [j.id, u.get('zone') === 'region' ? j.region : '']);

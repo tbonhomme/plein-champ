@@ -8,6 +8,8 @@ async function api(chemin, methode = 'GET', corps, garder) {
   let r;
   try { r = await fetch('/api/' + chemin, { method: methode, headers: corps ? { 'Content-Type': 'application/json' } : {}, body: corps && JSON.stringify(corps), keepalive: !!garder }); }
   catch { throw Object.assign(new Error('Pas de connexion internet.'), { code: 0 }); }
+  /* l'heure du serveur fait foi pour la limite quotidienne */
+  const h = Date.parse(r.headers.get('date')); if (h) window.decalage = Math.abs(h - Date.now()) > 120000 ? h - Date.now() : 0;
   const d = await r.json().catch(() => null);
   if (!r.ok || !d) throw Object.assign(new Error((d && d.erreur) || 'Le service est momentanément indisponible.'), { code: r.status });
   return d;
@@ -51,7 +53,7 @@ async function branchLieu() {
 const erreur = (t) => { const e = $('cerr'); if (e) { e.textContent = t; e.hidden = !t; } };
 const E = {
   connexion: () => vue(`<h2>Connexion</h2><form>${champ('cmail', 'Adresse mail', 'email', 'email')}${champ('cmdp', 'Mot de passe', 'password', 'current-password')}<p id="cerr" role="alert" hidden></p><button class="big">Se connecter</button></form>${pied('inscription', 'Créer un compte')}${pied('oubli', 'Mot de passe oublié')}${pied('', 'Fermer')}`),
-  inscription: () => { lieu = { region: '', commune: '', nom: '' }; vue(`<h2>Créer un compte</h2><form>${champ('cmail', 'Adresse mail', 'email', 'email')}${champ('cmdp', 'Mot de passe, 10 caractères minimum', 'password', 'new-password')}${champ('cpse', 'Pseudo', 'text', 'nickname', '', 'maxlength="20"')}${champ('cfer', 'Nom de la ferme', 'text', 'off', '', 'maxlength="30"')}${blocLieu()}<p class="note">Votre adresse mail sert seulement à vous connecter et n’est jamais montrée. Vous pouvez supprimer votre compte à tout moment.</p><p id="cerr" role="alert" hidden></p><button class="big">Créer mon compte</button></form>${pied('connexion', 'J’ai déjà un compte')}${pied('', 'Fermer')}`); branchLieu(); },
+  inscription: () => { lieu = { region: '', commune: '', nom: '' }; vue(`<h2>Créer un compte</h2><form>${champ('cmail', 'Adresse mail', 'email', 'email')}${champ('cmdp', 'Mot de passe, 10 caractères minimum', 'password', 'new-password')}${champ('cpse', 'Pseudo', 'text', 'nickname', '', 'maxlength="20"')}${champ('cfer', 'Nom de la ferme', 'text', 'off', '', 'maxlength="30"')}${blocLieu()}<p class="note">Votre adresse mail sert seulement à vous connecter et n’est jamais montrée. Vous pouvez supprimer votre compte à tout moment. Avant 15 ans, demandez à un parent. <button type="button" class="lien" data-page="vie-privee">Lire la page Vie privée</button></p><p id="cerr" role="alert" hidden></p><button class="big">Créer mon compte</button></form>${pied('connexion', 'J’ai déjà un compte')}${pied('', 'Fermer')}`); branchLieu(); },
   oubli: () => vue(`<h2>Mot de passe oublié</h2><p>Utilisez le code de secours affiché à la création de votre compte.</p><form>${champ('cmail', 'Adresse mail', 'email', 'email')}${champ('ccod', 'Code de secours', 'text', 'off', '', 'placeholder="XXXX-XXXX-XXXX-XXXX" autocapitalize="characters"')}${champ('cmdp', 'Nouveau mot de passe, 10 caractères minimum', 'password', 'new-password')}<p id="cerr" role="alert" hidden></p><button class="big">Changer le mot de passe</button></form>${pied('connexion', 'Retour')}`),
   compte: () => { lieu = { region: moi.region, commune: moi.commune, nom: moi.communeNom }; vue(`<h2>Mon compte</h2><p class="note">${esc(moi.mail)}<br><span id="cetat"></span></p><form>${champ('cpse', 'Pseudo', 'text', 'nickname', moi.pseudo, 'maxlength="20"')}${champ('cfer', 'Nom de la ferme', 'text', 'off', moi.ferme, 'maxlength="30"')}${blocLieu()}<p id="cerr" role="alert" hidden></p><button class="big">Enregistrer</button></form><button class="big low" type="button" data-v="sortir">Se déconnecter</button>${pied('supprimer', 'Supprimer mon compte')}${pied('', 'Fermer')}`); etat(); branchLieu(); },
   supprimer: () => vue(`<h2>Supprimer le compte</h2><p>Votre compte, votre ferme en ligne et votre place sur la carte seront effacés pour toujours.</p><form>${champ('cmdp', 'Votre mot de passe', 'password', 'current-password')}<p id="cerr" role="alert" hidden></p><button class="big rouge">Supprimer définitivement</button></form>${pied('compte', 'Annuler')}`),
@@ -125,6 +127,7 @@ async function quitterCompte() {
 }
 const compteOuCo = async () => { if (!moi) return aller('connexion'); if (conflit) { try { await rattacher(); } catch (e) { dire(e.message); } return; } aller('compte'); };
 for (const s of ['m', 'p']) { $('cb' + s).onclick = compteOuCo; $('cc' + s).onclick = () => carte(); $('cd' + s).onclick = quitterCompte; $('cr' + s).onclick = () => classement(); }
+const paysDe = (f) => f.pays && f.pays !== 'fr' && jeu.PAYS[f.pays] ? ', ferme : ' + jeu.PAYS[f.pays].n : '';
 /* ---------- carte de France ---------- */
 let L = [], reg = '', choisi = null;
 const merc = (la) => Math.log(Math.tan(Math.PI / 4 + la * Math.PI / 360)) * 180 / Math.PI;
@@ -143,7 +146,7 @@ function dessiner(c) {
   $('carp').innerHTML = L.map((f, i) => [f, i]).reverse().map(([f, i]) => `<g transform="translate(${f.x} ${f.y}) scale(${e}) translate(${f.dx} ${f.dy})" data-i="${i}" class="${f.moi ? 'moi' : ''}${choisi === i ? ' ch' : ''}"><circle r="15" cy="-12" fill="transparent"/><path d="M0 0-9-10v-11L0-28l9 7v11z"/><path class="po" d="M-3.500-11v-7h7v7z"/></g>`).join('');
   const l = c ? L.filter((f) => f.region === c) : L, n = l.length, nom = c ? fond.r.find((r) => r.c === c).n : 'France';
   $('cart').textContent = `${nom} : ${n} ferme${n > 1 ? 's' : ''}`; $('carr').hidden = !c;
-  $('carl').innerHTML = l.slice(0, 60).map((f) => `<button type="button" class="row ${choisi === L.indexOf(f) ? 'sel' : ''}" data-i="${L.indexOf(f)}"><div><b>${esc(f.ferme)}${f.moi ? ' (ma ferme)' : ''}${f.eta ? ', ETA' : ''}</b><small>${esc(f.pseudo)}, ${esc(f.commune)} (${esc(f.departement)})</small><small>${f.ha == null ? 'vient de s’installer' : `${f.ha.toFixed(1).replace('.', ',')} ha, ${f.parcelles} parcelle${f.parcelles > 1 ? 's' : ''}${f.vaches ? ', ' + f.vaches + ' vaches' : ''}, jour ${f.jour}`}</small></div></button>`).join('') || '<p>Aucune ferme ici pour le moment.</p>';
+  $('carl').innerHTML = l.slice(0, 60).map((f) => `<button type="button" class="row ${choisi === L.indexOf(f) ? 'sel' : ''}" data-i="${L.indexOf(f)}"><div><b>${esc(f.ferme)}${f.moi ? ' (ma ferme)' : ''}${f.eta ? ', ETA' : ''}</b><small>${esc(f.pseudo)}, ${esc(f.commune)} (${esc(f.departement)})${paysDe(f)}</small><small>${f.ha == null ? 'vient de s’installer' : `${f.ha.toFixed(1).replace('.', ',')} ha, ${f.parcelles} parcelle${f.parcelles > 1 ? 's' : ''}${f.vaches ? ', ' + f.vaches + ' vaches' : ''}, jour ${f.jour}`}</small></div></button>`).join('') || '<p>Aucune ferme ici pour le moment.</p>';
 }
 const montrer = (i) => { choisi = i; dessiner(L[i].region); const b = $('carl').querySelector(`[data-i="${i}"]`); if (b) b.scrollIntoView({ block: 'nearest' }); };
 $('cars').addEventListener('click', (e) => { const g = e.target.closest('[data-i]'); if (g) return montrer(+g.dataset.i); const p = e.target.closest('[data-r]'); choisi = null; dessiner(p && p.dataset.r !== reg ? p.dataset.r : ''); });
@@ -152,7 +155,7 @@ $('carr').onclick = () => { choisi = null; dessiner(''); }; $('carx').onclick = 
 /* ---------- classement ---------- */
 let clPar = 'niveau', clZone = 'france', clNum = 0;
 const nombre = (n) => Math.round(n).toLocaleString('fr-FR'), valeurCl = (f) => clPar === 'niveau' ? 'Niveau ' + f.niveau : clPar === 'recolte' ? nombre(f.recolte) + ' t' : f.ha.toFixed(1).replace('.', ',') + ' ha';
-const ligneCl = (f) => `<div class="row ${f.moi ? 'moi' : ''}"><span class="ra r${f.rang}">${f.rang}</span><div><b>${esc(f.ferme)}${f.moi ? ' (ma ferme)' : ''}</b><small>${esc(f.pseudo)}, ${esc(f.commune)} (${esc(f.departement)})</small></div><span class="va">${valeurCl(f)}</span></div>`;
+const ligneCl = (f) => `<div class="row ${f.moi ? 'moi' : ''}"><span class="ra r${f.rang}">${f.rang}</span><div><b>${esc(f.ferme)}${f.moi ? ' (ma ferme)' : ''}</b><small>${esc(f.pseudo)}, ${esc(f.commune)} (${esc(f.departement)})${paysDe(f)}</small></div><span class="va">${valeurCl(f)}</span></div>`;
 async function classement(par = clPar, zone = clZone) {
   const ouvert = !$('clt').hidden, num = ++clNum; clPar = par; clZone = zone; $('clt').hidden = false;
   for (const b of $('clp').children) b.className = b.dataset.par === par ? 'on' : ''; for (const b of $('clz').children) b.className = b.dataset.zone === zone ? 'on' : '';
@@ -167,6 +170,23 @@ async function classement(par = clPar, zone = clZone) {
 }
 $('clp').onclick = (e) => { const b = e.target.closest('button'); if (b) classement(b.dataset.par, clZone); }; $('clz').onclick = (e) => { const b = e.target.closest('button'); if (b) classement(clPar, b.dataset.zone); };
 $('clx').onclick = () => { clNum++; $('clt').hidden = true; };
+/* ---------- pages : nouveautés, crédits, vie privée ---------- */
+const VERSION = '1.7', VU = 'plein-champ-version';
+function page(nom) {
+  const a = document.querySelector(`#pgb [data-pg="${nom}"]`); if (!a) return;
+  for (const x of document.querySelectorAll('#pgb article')) x.hidden = x !== a;
+  $('pgt').textContent = a.dataset.t; $('pge').hidden = false; $('pgb').scrollTop = 0; $('pge1').hidden = !moi;
+  if (nom === 'nouveautes') { ecrire(VU, VERSION); for (const b of document.querySelectorAll('.pgl .neuf')) b.classList.remove('neuf'); }
+}
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-page]'); if (b) page(b.dataset.page); });
+$('pgx').onclick = () => { $('pge').hidden = true; if (location.hash) history.replaceState(null, '', location.pathname); };
+if (lire(VU) !== VERSION) for (const b of document.querySelectorAll('[data-page="nouveautes"]')) b.classList.add('neuf');
+const ancre = () => page(location.hash.slice(1).replace(/[^a-z-]/g, '')); addEventListener('hashchange', ancre); ancre();
+$('pge1').onclick = async () => {
+  $('pge1').disabled = true;
+  try { if (!jeu.demo) jeu.save(); await envoyer(true); const d = await api('compte', 'POST', { action: 'exporter' }), l = document.createElement('a'); l.href = URL.createObjectURL(new Blob([JSON.stringify(d, null, 2)], { type: 'application/json' })); l.download = 'plein-champ-mes-donnees.json'; l.click(); setTimeout(() => URL.revokeObjectURL(l.href), 5000); dire('Fichier téléchargé'); }
+  catch (e) { dire(e.message); } finally { $('pge1').disabled = false; }
+};
 /* ---------- démarrage ---------- */
 boutons();
 api('compte').then(async (r) => { moi = r.joueur; boutons(); if (moi && jeu.demo) await rattacher(); }).catch((e) => { dispo = e.code === 0 || e.code === 500; if (e.code === 0) dispo = true; if (e.code === 503 || e.code === 404) dispo = false; boutons(); });
