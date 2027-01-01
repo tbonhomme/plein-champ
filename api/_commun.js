@@ -32,6 +32,15 @@ create table if not exists commandes(
   client uuid not null references joueurs(id) on delete cascade, op text not null, montant integer not null,
   cree timestamptz not null default now(), paye boolean not null default false);
 create index if not exists commandes_eta on commandes(eta) where not paye;
+alter table joueurs add column if not exists vu timestamptz;
+create table if not exists annonces(
+  id bigint generated always as identity primary key, client uuid not null references joueurs(id) on delete cascade, op text not null, ha real not null, cu text,
+  montant integer not null, cree timestamptz not null default now(), preneur uuid references joueurs(id) on delete set null, prise timestamptz, faite timestamptz, annulee boolean not null default false);
+create index if not exists annonces_client on annonces(client);
+create table if not exists lots(
+  id bigint generated always as identity primary key, vendeur uuid not null references joueurs(id) on delete cascade, k text not null, n integer not null, px integer not null,
+  cree timestamptz not null default now(), acheteur uuid references joueurs(id) on delete set null, paye boolean not null default false);
+create index if not exists lots_libres on lots(px) where acheteur is null;
 create table if not exists essais(cle text primary key, debut timestamptz not null, n integer not null);`;
 
 const configuree = () => { if (!URL_BASE) throw new Erreur(503, 'Les comptes ne sont pas encore disponibles.'); };

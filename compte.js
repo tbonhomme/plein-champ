@@ -94,6 +94,29 @@ async function listeEta() { if (!moi) return; try { window.etaEnLigne = (await a
 window.confierEta = async (id, op, ha) => { try { await api('eta', 'POST', { action: 'confier', eta: id, op, ha }); } catch (e) { dire('Chantier fait, mais l’ETA n’a pas été payée : ' + e.message); } };
 async function encaisser() { if (!moi || jeu.demo || document.hidden) return; try { const r = await api('eta', 'POST', { action: 'encaisser' }); if (r.recus.length) jeu.crediter(r.recus); } catch {} }
 setInterval(encaisser, 60000); setInterval(listeEta, 300000); $('cont').addEventListener('click', () => setTimeout(encaisser, 1500));
+/* ---------- entraide : chantiers proposés à tous et lots de paille ou de foin ---------- */
+let vueLe = 0, vues = new Set(), premier = true, occupeE = false;
+async function veille(force) {
+  if (!moi || jeu.demo || document.hidden || occupeE || (!force && Date.now() - vueLe < 30000)) return;
+  occupeE = true; const debut = vueLe = Date.now();
+  try {
+    const d = window.ER = await api('entraide'); if (jeu.demo) return;
+    const n = d.annonces.filter((a) => !vues.has(a.id)); if (n.length && !premier) jeu.toast(`${n[0].ferme} cherche un agriculteur : ${jeu.OP[n[0].op].n.toLowerCase()}, ${n[0].montant} €`);
+    for (const a of d.annonces) vues.add(a.id); premier = false; jeu.suiviAt(d.miennes, debut);
+    for (const id of (jeu.S.du || []).slice()) await window.entraide.terminer(id);
+    if (d.meslots.some((l) => l.vendu)) { const r = await api('entraide', 'POST', { action: 'toucher' }); jeu.ventesJ(r.ventes); }
+  } catch {} finally { occupeE = false; }
+}
+const agir = async (corps) => { try { const r = await api('entraide', 'POST', corps); setTimeout(() => veille(true), 300); return r; } catch (e) { dire(e.message); setTimeout(() => veille(true), 300); return null; } };
+window.entraide = {
+  on: () => !!moi, voir: () => { if (Date.now() - vueLe > 6000) veille(true); }, annoncer: (op, ha, cu) => agir({ action: 'annoncer', op, ha, cu }), annuler: (id) => agir({ action: 'annuler', id }), prendre: (id) => agir({ action: 'prendre', id }), rendre: (id) => agir({ action: 'rendre', id }),
+  terminer: async (id) => {
+    /* sans réseau, le paiement reste dû et sera redemandé */
+    const s = jeu.S, clos = () => { s.du = (s.du || []).filter((x) => x !== id); };
+    try { const r = await api('entraide', 'POST', { action: 'terminer', id }); clos(); if (!jeu.demo && jeu.S === s) jeu.payeJ(r); } catch (e) { if (e.code >= 400 && e.code < 500 && e.code !== 401) clos(); dire(e.message); }
+  }, vendre: (k, n, px) => agir({ action: 'vendre', k, n, px }), retirer: (id) => agir({ action: 'retirer', id }), acheter: (id) => agir({ action: 'acheter', id }),
+};
+setInterval(veille, 10000);
 window.fermeSauvee = () => envoyer(false); window.fermeChangee = () => envoyer(true);
 document.addEventListener('visibilitychange', () => { if (document.hidden && Date.now() - dernier > 3000) envoyer(true, true); });
 /* ---------- actions ---------- */
@@ -171,7 +194,7 @@ async function classement(par = clPar, zone = clZone) {
 $('clp').onclick = (e) => { const b = e.target.closest('button'); if (b) classement(b.dataset.par, clZone); }; $('clz').onclick = (e) => { const b = e.target.closest('button'); if (b) classement(clPar, b.dataset.zone); };
 $('clx').onclick = () => { clNum++; $('clt').hidden = true; };
 /* ---------- pages : nouveautés, crédits, vie privée ---------- */
-const VERSION = '1.7', VU = 'plein-champ-version';
+const VERSION = '1.8', VU = 'plein-champ-version';
 function page(nom) {
   const a = document.querySelector(`#pgb [data-pg="${nom}"]`); if (!a) return;
   for (const x of document.querySelectorAll('#pgb article')) x.hidden = x !== a;
