@@ -17,7 +17,7 @@ let td;const dire = (x) => { const d = $('cdi'); d.textContent = x; d.hidden = f
 function boutons() {
   for (const s of ['m', 'p']) {
     $('cb' + s).textContent = moi ? 'Mon compte : ' + moi.pseudo : 'Se connecter ou créer un compte';
-    $('cc' + s).hidden = !moi; $('cb' + s).hidden = !dispo;
+    $('cc' + s).hidden = $('cd' + s).hidden = !moi; $('cb' + s).hidden = !dispo;
   }
 }
 const ferme = () => { $('cpt').hidden = true; mode = ''; };
@@ -108,13 +108,23 @@ $('cpc').addEventListener('submit', async (ev) => {
 });
 $('cpc').addEventListener('click', async (e) => {
   const b = e.target.closest('[data-v]'); if (!b) return; if (b.dataset.v !== 'sortir') return aller(b.dataset.v);
-  b.disabled = true; if (!jeu.demo) jeu.save(); await envoyer(true);
-  if (!conflit && (Date.now() - dernier > 60000 || lire(MAJ)) && lire(CLE)) { b.disabled = false; return erreur('La ferme n’a pas pu être sauvegardée en ligne. Réessayez avec du réseau avant de vous déconnecter.'); }
-  try { await api('compte', 'POST', { action: 'deconnexion' }); } catch (x) { b.disabled = false; return erreur(x.message); }
-  moi = null; version = 0; dernier = 0; window.etaEnLigne = []; for (const k of [LIEN, LIEN + '-v', CLE, AUT, MAJ]) ecrire(k, null); ferme(); boutons(); jeu.accueil();
+  b.disabled = true; const t = await sortir(); b.disabled = false; if (t) erreur(t);
 });
+/* déconnexion : la ferme est d'abord sauvegardée en ligne, puis retirée de l'appareil ; renvoie le texte de l'erreur, ou rien */
+async function sortir() {
+  if (!jeu.demo) jeu.save();
+  for (let i = 0; envoi && i < 40; i++) await new Promise((r) => setTimeout(r, 250));
+  const debut = Date.now(); await envoyer(true);
+  if (!conflit && dernier < debut && lire(CLE)) return 'La ferme n’a pas pu être sauvegardée en ligne. Réessayez avec du réseau avant de vous déconnecter.';
+  try { await api('compte', 'POST', { action: 'deconnexion' }); } catch (x) { return x.message; }
+  moi = null; version = 0; dernier = 0; window.etaEnLigne = []; for (const k of [LIEN, LIEN + '-v', CLE, AUT, MAJ]) ecrire(k, null); ferme(); boutons(); jeu.accueil(); dire('Vous êtes déconnecté'); return '';
+}
+async function quitterCompte() {
+  const c = await choix('Se déconnecter ?', conflit ? 'Attention : la ferme a changé sur un autre appareil. Ce que vous avez fait ici depuis ne sera pas gardé.' : 'Vos fermes restent sauvegardées dans votre compte. Vous les retrouverez en vous reconnectant.', 'Se déconnecter', 'Rester connecté');
+  if (c !== 1) return; const t = await sortir(); if (t) dire(t);
+}
 const compteOuCo = async () => { if (!moi) return aller('connexion'); if (conflit) { try { await rattacher(); } catch (e) { dire(e.message); } return; } aller('compte'); };
-for (const s of ['m', 'p']) { $('cb' + s).onclick = compteOuCo; $('cc' + s).onclick = () => carte(); }
+for (const s of ['m', 'p']) { $('cb' + s).onclick = compteOuCo; $('cc' + s).onclick = () => carte(); $('cd' + s).onclick = quitterCompte; }
 /* ---------- carte de France ---------- */
 let L = [], reg = '', choisi = null;
 const merc = (la) => Math.log(Math.tan(Math.PI / 4 + la * Math.PI / 360)) * 180 / Math.PI;
