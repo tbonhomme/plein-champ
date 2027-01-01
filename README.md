@@ -1,4 +1,4 @@
-# Plein Champ
+# Graine de Paysan
 
 Jeu agricole en 2D pour smartphone : parcelles, matériel, conduite automatique ou manuelle, élevage, énergies et coopérative. Il s'installe sur l'écran d'accueil et fonctionne hors connexion.
 

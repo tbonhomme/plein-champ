@@ -219,7 +219,7 @@ async function classement(par = clPar, zone = clZone) {
 $('clp').onclick = (e) => { const b = e.target.closest('button'); if (b) classement(b.dataset.par, clZone); }; $('clz').onclick = (e) => { const b = e.target.closest('button'); if (b) classement(clPar, b.dataset.zone); };
 $('clx').onclick = () => { clNum++; $('clt').hidden = true; };
 /* ---------- pages : nouveautés, crédits, vie privée ---------- */
-const VERSION = '2.7', VU = 'plein-champ-version';
+const VERSION = '2.8', VU = 'plein-champ-version';
 function page(nom) {
   const a = document.querySelector(`#pgb [data-pg="${nom}"]`); if (!a) return;
   for (const x of document.querySelectorAll('#pgb article')) x.hidden = x !== a;
@@ -232,7 +232,7 @@ if (lire(VU) !== VERSION) for (const b of document.querySelectorAll('[data-page=
 const ancre = () => page(location.hash.slice(1).replace(/[^a-z-]/g, '')); addEventListener('hashchange', ancre); ancre();
 $('pge1').onclick = async () => {
   $('pge1').disabled = true;
-  try { if (!jeu.demo) jeu.save(); await envoyer(true); const d = await api('compte', 'POST', { action: 'exporter' }), l = document.createElement('a'); l.href = URL.createObjectURL(new Blob([JSON.stringify(d, null, 2)], { type: 'application/json' })); l.download = 'plein-champ-mes-donnees.json'; l.click(); setTimeout(() => URL.revokeObjectURL(l.href), 5000); dire('Fichier téléchargé'); }
+  try { if (!jeu.demo) jeu.save(); await envoyer(true); const d = await api('compte', 'POST', { action: 'exporter' }), l = document.createElement('a'); l.href = URL.createObjectURL(new Blob([JSON.stringify(d, null, 2)], { type: 'application/json' })); l.download = 'graine-de-paysan-mes-donnees.json'; l.click(); setTimeout(() => URL.revokeObjectURL(l.href), 5000); dire('Fichier téléchargé'); }
   catch (e) { dire(e.message); } finally { $('pge1').disabled = false; }
 };
 /* ---------- démarrage ---------- */
