@@ -29,7 +29,7 @@
    "type": "image/png"
   },
   {
-   "src": "icone-512.png",
+   "src": "icone-512m.png",
    "sizes": "512x512",
    "type": "image/png",
    "purpose": "maskable"
