@@ -24,6 +24,12 @@ create index if not exists sessions_joueur on sessions(joueur);
 create table if not exists fermes(
   joueur uuid primary key references joueurs(id) on delete cascade, data jsonb not null, version integer not null default 1,
   jour integer not null, ha real not null, parcelles integer not null, vaches integer not null, maj timestamptz not null default now());
+alter table fermes add column if not exists eta real;
+create table if not exists commandes(
+  id bigint generated always as identity primary key, eta uuid not null references joueurs(id) on delete cascade,
+  client uuid not null references joueurs(id) on delete cascade, op text not null, montant integer not null,
+  cree timestamptz not null default now(), paye boolean not null default false);
+create index if not exists commandes_eta on commandes(eta) where not paye;
 create table if not exists essais(cle text primary key, debut timestamptz not null, n integer not null);`;
 
 const configuree = () => { if (!URL_BASE) throw new Erreur(503, 'Les comptes ne sont pas encore disponibles.'); };

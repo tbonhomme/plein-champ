@@ -72,8 +72,8 @@ async function rattacher() {
     version = f.version; if (c === 1) charger(f);
   } else if (f && !ici) charger(f);
   else if (f) { const v = +lire(LIEN + '-v') || 0; if (v === f.version) version = v; else { const c = await choix('Ferme modifiée ailleurs', `La ferme de votre compte (${resume(JSON.stringify(f.data))}) est différente de celle de cet appareil (${resume(ici)}). Laquelle garder ?`, 'Celle du compte', 'Celle de cet appareil'); version = f.version; if (c === 1) charger(f); } }
-  else version = 0;
-  ecrire(LIEN, moi.id); ecrire(LIEN + '-v', version); conflit = false; await envoyer(true);
+  else { version = 0; if (!ici) { ecrire(LIEN, moi.id); ecrire(LIEN + '-v', 0); conflit = false; listeEta(); return jeu.installer(); } }
+  ecrire(LIEN, moi.id); ecrire(LIEN + '-v', version); conflit = false; await envoyer(true); listeEta();
 }
 async function envoyer(force, garder) {
   if (!moi || envoi || conflit) return; const t = lire(CLE); if (!t || (!force && Date.now() - dernier < 30000)) return;
@@ -82,6 +82,11 @@ async function envoyer(force, garder) {
   catch (e) { if (e.code === 401) { moi = null; boutons(); dire('Session expirée : reconnectez-vous pour sauvegarder en ligne'); } else if (e.code === 409) { conflit = true; dire('Ferme modifiée sur un autre appareil : ouvrez « Mon compte »'); } }
   finally { envoi = false; etat(); }
 }
+/* ---------- ETA entre joueurs : annuaire, chantiers confiés, paiements reçus ---------- */
+async function listeEta() { if (!moi) return; try { window.etaEnLigne = (await api('eta')).eta.map((e) => ({ id: e.id, n: e.ferme, l: `ETA de ${e.pseudo}, ${e.commune} (${e.departement})`, t: e.tarif })); } catch {} }
+window.confierEta = async (id, op, ha) => { try { await api('eta', 'POST', { action: 'confier', eta: id, op, ha }); } catch (e) { dire('Chantier fait, mais l’ETA n’a pas été payée : ' + e.message); } };
+async function encaisser() { if (!moi || jeu.demo || document.hidden) return; try { const r = await api('eta', 'POST', { action: 'encaisser' }); if (r.recus.length) jeu.crediter(r.recus); } catch {} }
+setInterval(encaisser, 60000); setInterval(listeEta, 300000); $('cont').addEventListener('click', () => setTimeout(encaisser, 1500));
 window.fermeSauvee = () => envoyer(false);
 document.addEventListener('visibilitychange', () => { if (document.hidden && Date.now() - dernier > 3000) envoyer(true, true); });
 /* ---------- actions ---------- */
@@ -101,7 +106,7 @@ $('cpc').addEventListener('click', async (e) => {
   b.disabled = true; if (!jeu.demo) jeu.save(); await envoyer(true);
   if (!conflit && Date.now() - dernier > 60000 && lire(CLE)) { b.disabled = false; return erreur('La ferme n’a pas pu être sauvegardée en ligne. Réessayez avec du réseau avant de vous déconnecter.'); }
   try { await api('compte', 'POST', { action: 'deconnexion' }); } catch (x) { b.disabled = false; return erreur(x.message); }
-  moi = null; version = 0; dernier = 0; for (const k of [LIEN, LIEN + '-v', CLE]) ecrire(k, null); ferme(); boutons(); jeu.accueil();
+  moi = null; version = 0; dernier = 0; window.etaEnLigne = []; for (const k of [LIEN, LIEN + '-v', CLE]) ecrire(k, null); ferme(); boutons(); jeu.accueil();
 });
 const compteOuCo = async () => { if (!moi) return aller('connexion'); if (conflit) { try { await rattacher(); } catch (e) { dire(e.message); } return; } aller('compte'); };
 for (const s of ['m', 'p']) { $('cb' + s).onclick = compteOuCo; $('cc' + s).onclick = () => carte(); }
@@ -123,7 +128,7 @@ function dessiner(c) {
   $('carp').innerHTML = L.map((f, i) => [f, i]).reverse().map(([f, i]) => `<g transform="translate(${f.x} ${f.y}) scale(${e}) translate(${f.dx} ${f.dy})" data-i="${i}" class="${f.moi ? 'moi' : ''}${choisi === i ? ' ch' : ''}"><circle r="15" cy="-12" fill="transparent"/><path d="M0 0-9-10v-11L0-28l9 7v11z"/><path class="po" d="M-3.500-11v-7h7v7z"/></g>`).join('');
   const l = c ? L.filter((f) => f.region === c) : L, n = l.length, nom = c ? fond.r.find((r) => r.c === c).n : 'France';
   $('cart').textContent = `${nom} : ${n} ferme${n > 1 ? 's' : ''}`; $('carr').hidden = !c;
-  $('carl').innerHTML = l.slice(0, 60).map((f) => `<button type="button" class="row ${choisi === L.indexOf(f) ? 'sel' : ''}" data-i="${L.indexOf(f)}"><div><b>${esc(f.ferme)}${f.moi ? ' (ma ferme)' : ''}</b><small>${esc(f.pseudo)}, ${esc(f.commune)} (${esc(f.departement)})</small><small>${f.ha == null ? 'vient de s’installer' : `${f.ha.toFixed(1).replace('.', ',')} ha, ${f.parcelles} parcelle${f.parcelles > 1 ? 's' : ''}${f.vaches ? ', ' + f.vaches + ' vaches' : ''}, jour ${f.jour}`}</small></div></button>`).join('') || '<p>Aucune ferme ici pour le moment.</p>';
+  $('carl').innerHTML = l.slice(0, 60).map((f) => `<button type="button" class="row ${choisi === L.indexOf(f) ? 'sel' : ''}" data-i="${L.indexOf(f)}"><div><b>${esc(f.ferme)}${f.moi ? ' (ma ferme)' : ''}${f.eta ? ', ETA' : ''}</b><small>${esc(f.pseudo)}, ${esc(f.commune)} (${esc(f.departement)})</small><small>${f.ha == null ? 'vient de s’installer' : `${f.ha.toFixed(1).replace('.', ',')} ha, ${f.parcelles} parcelle${f.parcelles > 1 ? 's' : ''}${f.vaches ? ', ' + f.vaches + ' vaches' : ''}, jour ${f.jour}`}</small></div></button>`).join('') || '<p>Aucune ferme ici pour le moment.</p>';
 }
 const montrer = (i) => { choisi = i; dessiner(L[i].region); const b = $('carl').querySelector(`[data-i="${i}"]`); if (b) b.scrollIntoView({ block: 'nearest' }); };
 $('cars').addEventListener('click', (e) => { const g = e.target.closest('[data-i]'); if (g) return montrer(+g.dataset.i); const p = e.target.closest('[data-r]'); choisi = null; dessiner(p && p.dataset.r !== reg ? p.dataset.r : ''); });

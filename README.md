@@ -15,7 +15,7 @@ Puis ouvrir http://localhost:8000. Aucune compilation ni dépendance.
 - `sw.js` : mode hors connexion
 - `manifest.webmanifest` : nom, icônes, plein écran
 - `compte.js` : connexion, sauvegarde en ligne, carte de France
-- `api/` : fonctions serveur Vercel (`compte`, `ferme`, `carte`), code commun dans `_commun.js`
+- `api/` : fonctions serveur Vercel (`compte`, `ferme`, `carte`, `eta`), code commun dans `_commun.js`
 - `carte.json`, `communes/` : contours des régions et communes (INSEE et IGN, Licence Ouverte)
 
 ## Comptes et base de données
@@ -28,6 +28,6 @@ Le serveur local Python suffit pour le jeu seul. Pour tester les comptes : `npx 
 
 ## Publier une modification
 
-Changer `VERSION` dans `sw.js` (`plein-champ-2`, `plein-champ-3`...), sinon les joueurs gardent l'ancienne version.
+Changer `VERSION` dans `sw.js` (`plein-champ-4`, `plein-champ-5`...), sinon les joueurs gardent l'ancienne version.
 
 Polices Nunito et Lilita One sous licence libre, voir `LICENCE-polices.txt`.
