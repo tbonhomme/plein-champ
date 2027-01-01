@@ -25,6 +25,7 @@ create table if not exists fermes(
   joueur uuid primary key references joueurs(id) on delete cascade, data jsonb not null, version integer not null default 1,
   jour integer not null, ha real not null, parcelles integer not null, vaches integer not null, maj timestamptz not null default now());
 alter table fermes add column if not exists eta real;
+alter table fermes add column if not exists autres jsonb not null default '[]';
 create table if not exists commandes(
   id bigint generated always as identity primary key, eta uuid not null references joueurs(id) on delete cascade,
   client uuid not null references joueurs(id) on delete cascade, op text not null, montant integer not null,

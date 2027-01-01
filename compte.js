@@ -1,6 +1,6 @@
 /* Comptes joueurs, sauvegarde en ligne et carte de France des fermes. */
 {
-const $ = (i) => document.getElementById(i), CLE = jeu.KEY, LIEN = 'plein-champ-compte';
+const $ = (i) => document.getElementById(i), CLE = jeu.KEY, AUT = jeu.AUT, MAJ = AUT + '-maj', LIEN = 'plein-champ-compte';
 let moi = null, version = 0, envoi = false, dernier = 0, conflit = false, dispo = true, fond = null, mode = '', lieu = { region: '', commune: '', nom: '' };
 const lire = (k) => { try { return localStorage.getItem(k); } catch { return null; } }, ecrire = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} };
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';'), sans = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -62,23 +62,28 @@ function choix(titre, texte, a, b) { return new Promise((ok) => { mode = 'choix'
 const montrerCode = (c) => new Promise((ok) => { mode = 'code'; vue(`<h2>Votre code de secours</h2><p>Notez-le ou faites une capture d’écran. C’est le seul moyen de retrouver votre compte si vous oubliez le mot de passe. Il ne sera plus affiché.</p><p class="code">${c}</p><button class="big" type="button" id="ch1">C’est noté</button>`); $('ch1').onclick = () => { ferme(); ok(); }; });
 /* ---------- rattacher la ferme au compte ---------- */
 const resume = (t) => { try { const s = JSON.parse(t); return `jour ${Math.floor(s.t / 22) + 1}, ${Math.round(s.ar).toLocaleString('fr-FR')} €`; } catch { return ''; } };
-function charger(f) { ecrire(CLE, JSON.stringify(f.data)); version = f.version; conflit = false; jeu.accueil(); }
+const lireAutres = () => { try { const l = JSON.parse(lire(AUT)); return Array.isArray(l) ? l : []; } catch { return []; } };
+function charger(f) { ecrire(CLE, JSON.stringify(f.data)); if (Array.isArray(f.autres)) { ecrire(AUT, JSON.stringify(f.autres)); ecrire(MAJ, null); } version = f.version; conflit = false; jeu.accueil(); }
 async function rattacher() {
   const lien = lire(LIEN), local = lire(CLE), { ferme: f } = await api('ferme');
   if (!jeu.demo) jeu.save();
   const ici = lire(CLE) || local;
   if (f && ici && lien !== moi.id) {
-    const c = await choix('Deux fermes trouvées', `Votre compte contient une ferme (${resume(JSON.stringify(f.data))}) et cet appareil en contient une autre (${resume(ici)}). Laquelle garder ?`, 'Celle du compte', 'Celle de cet appareil');
-    version = f.version; if (c === 1) charger(f);
+    const c = await choix('Deux fermes trouvées', `Votre compte contient une ferme (${resume(JSON.stringify(f.data))}) et cet appareil en contient une autre (${resume(ici)}). Laquelle ouvrir ? L’autre restera dans la liste de vos fermes.`, 'Celle du compte', 'Celle de cet appareil');
+    /* rien n'est perdu : toutes les fermes des deux côtés sont réunies */
+    const la = JSON.parse(ici); for (const s of [f.data, la]) s.fid ??= jeu.ident();
+    const [ouverte, autre] = c === 1 ? [f.data, la] : [la, f.data], vus = new Set([ouverte.fid]);
+    const reste = [autre, ...(f.autres || []), ...lireAutres()].filter((s) => s && !vus.has(s.fid ??= jeu.ident()) && vus.add(s.fid)).slice(0, 7);
+    version = f.version; ecrire(CLE, JSON.stringify(ouverte)); ecrire(AUT, JSON.stringify(reste)); ecrire(MAJ, jeu.ident()); jeu.accueil();
   } else if (f && !ici) charger(f);
-  else if (f) { const v = +lire(LIEN + '-v') || 0; if (v === f.version) version = v; else { const c = await choix('Ferme modifiée ailleurs', `La ferme de votre compte (${resume(JSON.stringify(f.data))}) est différente de celle de cet appareil (${resume(ici)}). Laquelle garder ?`, 'Celle du compte', 'Celle de cet appareil'); version = f.version; if (c === 1) charger(f); } }
-  else { version = 0; if (!ici) { ecrire(LIEN, moi.id); ecrire(LIEN + '-v', 0); conflit = false; listeEta(); return jeu.installer(); } }
+  else if (f) { const v = +lire(LIEN + '-v') || 0; if (v === f.version) version = v; else { const c = await choix('Ferme modifiée ailleurs', `La ferme de votre compte (${resume(JSON.stringify(f.data))}) est différente de celle de cet appareil (${resume(ici)}). Laquelle garder ?`, 'Celle du compte', 'Celle de cet appareil'); version = f.version; if (c === 1) charger(f); else ecrire(MAJ, jeu.ident()); } }
+  else { version = 0; if (ici) ecrire(MAJ, jeu.ident()); if (!ici) { ecrire(LIEN, moi.id); ecrire(LIEN + '-v', 0); conflit = false; listeEta(); return jeu.installer(); } }
   ecrire(LIEN, moi.id); ecrire(LIEN + '-v', version); conflit = false; await envoyer(true); listeEta();
 }
 async function envoyer(force, garder) {
   if (!moi || envoi || conflit) return; const t = lire(CLE); if (!t || (!force && Date.now() - dernier < 30000)) return;
-  envoi = true;
-  try { const r = await api('ferme', 'PUT', { data: JSON.parse(t), version }, garder); version = r.version; dernier = Date.now(); ecrire(LIEN + '-v', version); }
+  envoi = true; const maj = lire(MAJ);
+  try { const r = await api('ferme', 'PUT', { data: JSON.parse(t), version, ...(maj ? { autres: lireAutres() } : {}) }, garder && !maj); version = r.version; if (maj && lire(MAJ) === maj) ecrire(MAJ, null); dernier = Date.now(); ecrire(LIEN + '-v', version); }
   catch (e) { if (e.code === 401) { moi = null; boutons(); dire('Session expirée : reconnectez-vous pour sauvegarder en ligne'); } else if (e.code === 409) { conflit = true; dire('Ferme modifiée sur un autre appareil : ouvrez « Mon compte »'); } }
   finally { envoi = false; etat(); }
 }
@@ -87,7 +92,7 @@ async function listeEta() { if (!moi) return; try { window.etaEnLigne = (await a
 window.confierEta = async (id, op, ha) => { try { await api('eta', 'POST', { action: 'confier', eta: id, op, ha }); } catch (e) { dire('Chantier fait, mais l’ETA n’a pas été payée : ' + e.message); } };
 async function encaisser() { if (!moi || jeu.demo || document.hidden) return; try { const r = await api('eta', 'POST', { action: 'encaisser' }); if (r.recus.length) jeu.crediter(r.recus); } catch {} }
 setInterval(encaisser, 60000); setInterval(listeEta, 300000); $('cont').addEventListener('click', () => setTimeout(encaisser, 1500));
-window.fermeSauvee = () => envoyer(false);
+window.fermeSauvee = () => envoyer(false); window.fermeChangee = () => envoyer(true);
 document.addEventListener('visibilitychange', () => { if (document.hidden && Date.now() - dernier > 3000) envoyer(true, true); });
 /* ---------- actions ---------- */
 $('cpc').addEventListener('submit', async (ev) => {
@@ -104,9 +109,9 @@ $('cpc').addEventListener('submit', async (ev) => {
 $('cpc').addEventListener('click', async (e) => {
   const b = e.target.closest('[data-v]'); if (!b) return; if (b.dataset.v !== 'sortir') return aller(b.dataset.v);
   b.disabled = true; if (!jeu.demo) jeu.save(); await envoyer(true);
-  if (!conflit && Date.now() - dernier > 60000 && lire(CLE)) { b.disabled = false; return erreur('La ferme n’a pas pu être sauvegardée en ligne. Réessayez avec du réseau avant de vous déconnecter.'); }
+  if (!conflit && (Date.now() - dernier > 60000 || lire(MAJ)) && lire(CLE)) { b.disabled = false; return erreur('La ferme n’a pas pu être sauvegardée en ligne. Réessayez avec du réseau avant de vous déconnecter.'); }
   try { await api('compte', 'POST', { action: 'deconnexion' }); } catch (x) { b.disabled = false; return erreur(x.message); }
-  moi = null; version = 0; dernier = 0; window.etaEnLigne = []; for (const k of [LIEN, LIEN + '-v', CLE]) ecrire(k, null); ferme(); boutons(); jeu.accueil();
+  moi = null; version = 0; dernier = 0; window.etaEnLigne = []; for (const k of [LIEN, LIEN + '-v', CLE, AUT, MAJ]) ecrire(k, null); ferme(); boutons(); jeu.accueil();
 });
 const compteOuCo = async () => { if (!moi) return aller('connexion'); if (conflit) { try { await rattacher(); } catch (e) { dire(e.message); } return; } aller('compte'); };
 for (const s of ['m', 'p']) { $('cb' + s).onclick = compteOuCo; $('cc' + s).onclick = () => carte(); }
