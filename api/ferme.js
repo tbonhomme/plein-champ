@@ -10,8 +10,8 @@ module.exports = route(async (req, res, c) => {
   }
   if (req.method !== 'PUT') throw new Erreur(405, 'Requête refusée.');
   const s = c.data, texte = JSON.stringify(s || null);
-  if (!s || s.v !== 1 || !Array.isArray(s.p) || s.p.length !== 7 || !Number.isFinite(s.ar) || !Number.isFinite(s.t) || texte.length > 200000) throw new Erreur(400, 'Cette sauvegarde n’est pas valide.');
-  const a = s.p.filter((p) => p && p.own), ha = Math.min(60, a.reduce((t, p) => t + (Number(p.w) * Number(p.h) || 0) / 10, 0));
+  if (!s || s.v !== 1 || !Array.isArray(s.p) || s.p.length < 7 || s.p.length > 16 || !Number.isFinite(s.ar) || !Number.isFinite(s.t) || texte.length > 200000) throw new Erreur(400, 'Cette sauvegarde n’est pas valide.');
+  const a = s.p.filter((p) => p && p.own), ha = Math.min(130, a.reduce((t, p) => t + (Number(p.w) * Number(p.h) || 0) / 10, 0));
   const v = [j.id, texte, ent(s.t / 22, 1e6) + 1, ha, a.length, ent(s.va, 30), s.eta && [0.9, 1, 1.15].includes(s.eta.t) ? s.eta.t : null];
   const avant = ent(c.version, 2e9);
   const [f] = avant
