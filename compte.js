@@ -117,6 +117,7 @@ async function veille(force) {
     for (const a of d.annonces) vues.add(a.id); premier = false; jeu.suiviAt(d.miennes, debut);
     for (const id of (jeu.S.du || []).slice()) await window.entraide.terminer(id);
     if (d.meslots.some((l) => l.vendu)) { const r = await api('entraide', 'POST', { action: 'toucher' }); jeu.ventesJ(r.ventes); }
+    if (d.mesmat.some((m) => m.vendu)) { const r = await api('entraide', 'POST', { action: 'touchermat' }); jeu.ventesMat(r.ventes); }
   } catch {} finally { occupeE = false; }
 }
 const agir = async (corps) => { try { const r = await api('entraide', 'POST', corps); setTimeout(() => veille(true), 300); return r; } catch (e) { dire(e.message); setTimeout(() => veille(true), 300); return null; } };
@@ -127,6 +128,7 @@ window.entraide = {
     const s = jeu.S, clos = () => { s.du = (s.du || []).filter((x) => x !== id); };
     try { const r = await api('entraide', 'POST', { action: 'terminer', id }); clos(); if (!jeu.demo && jeu.S === s) jeu.payeJ(r); } catch (e) { if (e.code >= 400 && e.code < 500 && e.code !== 401) clos(); dire(e.message); }
   }, vendre: (k, n, px) => agir({ action: 'vendre', k, n, px }), retirer: (id) => agir({ action: 'retirer', id }), acheter: (id) => agir({ action: 'acheter', id }),
+  vendremat: (m) => agir({ action: 'vendremat', ...m }), retirermat: (id) => agir({ action: 'retirermat', id }), achetermat: (id) => agir({ action: 'achetermat', id }),
 };
 setInterval(veille, 10000);
 window.fermeSauvee = () => envoyer(false); window.fermeChangee = () => envoyer(true);
@@ -206,7 +208,7 @@ async function classement(par = clPar, zone = clZone) {
 $('clp').onclick = (e) => { const b = e.target.closest('button'); if (b) classement(b.dataset.par, clZone); }; $('clz').onclick = (e) => { const b = e.target.closest('button'); if (b) classement(clPar, b.dataset.zone); };
 $('clx').onclick = () => { clNum++; $('clt').hidden = true; };
 /* ---------- pages : nouveautés, crédits, vie privée ---------- */
-const VERSION = '2.4', VU = 'plein-champ-version';
+const VERSION = '2.5', VU = 'plein-champ-version';
 function page(nom) {
   const a = document.querySelector(`#pgb [data-pg="${nom}"]`); if (!a) return;
   for (const x of document.querySelectorAll('#pgb article')) x.hidden = x !== a;
