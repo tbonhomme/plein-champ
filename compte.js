@@ -17,7 +17,7 @@ let td;const dire = (x) => { const d = $('cdi'); d.textContent = x; d.hidden = f
 function boutons() {
   for (const s of ['m', 'p']) {
     $('cb' + s).textContent = moi ? 'Mon compte : ' + moi.pseudo : 'Se connecter ou créer un compte';
-    $('cc' + s).hidden = $('cd' + s).hidden = !moi; $('cb' + s).hidden = !dispo;
+    $('cc' + s).hidden = $('cd' + s).hidden = $('cr' + s).hidden = !moi; $('cb' + s).hidden = !dispo;
   }
 }
 const ferme = () => { $('cpt').hidden = true; mode = ''; };
@@ -31,7 +31,7 @@ const listeCom = async (r) => (com[r] ??= await (await fetch('communes/' + r + '
 const blocLieu = () => `<label for="creg">Région</label><select id="creg"><option value="">Choisir…</option></select>
 <label for="ccom">Commune</label><input id="ccom" type="text" autocomplete="off" placeholder="Tapez les premières lettres" value="${esc(lieu.nom)}" disabled><div id="csug" role="listbox"></div>
 <p class="note">Cette commune sera vue par les autres joueurs. Elle n’a pas besoin d’être la vôtre.</p>
-<label class="case"><input id="cvis" type="checkbox" ${!moi || moi.visible ? 'checked' : ''}> Afficher ma ferme sur la carte de France</label>`;
+<label class="case"><input id="cvis" type="checkbox" ${!moi || moi.visible ? 'checked' : ''}> Afficher ma ferme sur la carte et dans le classement</label>`;
 async function branchLieu() {
   const s = $('creg'), i = $('ccom'), g = $('csug');
   try { (await fondCarte()).r.slice().sort((a, b) => a.n.localeCompare(b.n, 'fr')).forEach((r) => s.add(new Option(r.n, r.c))); } catch { return erreur('La carte n’a pas pu être chargée. Vérifiez votre connexion.'); }
@@ -124,7 +124,7 @@ async function quitterCompte() {
   if (c !== 1) return; const t = await sortir(); if (t) dire(t);
 }
 const compteOuCo = async () => { if (!moi) return aller('connexion'); if (conflit) { try { await rattacher(); } catch (e) { dire(e.message); } return; } aller('compte'); };
-for (const s of ['m', 'p']) { $('cb' + s).onclick = compteOuCo; $('cc' + s).onclick = () => carte(); $('cd' + s).onclick = quitterCompte; }
+for (const s of ['m', 'p']) { $('cb' + s).onclick = compteOuCo; $('cc' + s).onclick = () => carte(); $('cd' + s).onclick = quitterCompte; $('cr' + s).onclick = () => classement(); }
 /* ---------- carte de France ---------- */
 let L = [], reg = '', choisi = null;
 const merc = (la) => Math.log(Math.tan(Math.PI / 4 + la * Math.PI / 360)) * 180 / Math.PI;
@@ -149,6 +149,24 @@ const montrer = (i) => { choisi = i; dessiner(L[i].region); const b = $('carl').
 $('cars').addEventListener('click', (e) => { const g = e.target.closest('[data-i]'); if (g) return montrer(+g.dataset.i); const p = e.target.closest('[data-r]'); choisi = null; dessiner(p && p.dataset.r !== reg ? p.dataset.r : ''); });
 $('carl').addEventListener('click', (e) => { const b = e.target.closest('[data-i]'); if (b) montrer(+b.dataset.i); });
 $('carr').onclick = () => { choisi = null; dessiner(''); }; $('carx').onclick = () => { $('car').hidden = true; };
+/* ---------- classement ---------- */
+let clPar = 'niveau', clZone = 'france', clNum = 0;
+const nombre = (n) => Math.round(n).toLocaleString('fr-FR'), valeurCl = (f) => clPar === 'niveau' ? 'Niveau ' + f.niveau : clPar === 'recolte' ? nombre(f.recolte) + ' t' : f.ha.toFixed(1).replace('.', ',') + ' ha';
+const ligneCl = (f) => `<div class="row ${f.moi ? 'moi' : ''}"><span class="ra r${f.rang}">${f.rang}</span><div><b>${esc(f.ferme)}${f.moi ? ' (ma ferme)' : ''}</b><small>${esc(f.pseudo)}, ${esc(f.commune)} (${esc(f.departement)})</small></div><span class="va">${valeurCl(f)}</span></div>`;
+async function classement(par = clPar, zone = clZone) {
+  const ouvert = !$('clt').hidden, num = ++clNum; clPar = par; clZone = zone; $('clt').hidden = false;
+  for (const b of $('clp').children) b.className = b.dataset.par === par ? 'on' : ''; for (const b of $('clz').children) b.className = b.dataset.zone === zone ? 'on' : '';
+  $('clm').innerHTML = ''; $('cll').innerHTML = '<p>Chargement…</p>';
+  try {
+    if (!ouvert) { if (!jeu.demo) jeu.save(); await envoyer(true); }
+    const d = await api(`classement?par=${par}&zone=${zone}`); if (num !== clNum) return;
+    const m = d.fermes.find((f) => f.moi), haut = d.fermes.filter((f, i) => i < 50);
+    $('cll').innerHTML = haut.map(ligneCl).join('') || '<p>Aucune ferme classée pour le moment.</p>'; $('cll').scrollTop = 0;
+    if (m) $('clm').innerHTML = `<b>Vous êtes ${m.rang === 1 ? '1er' : m.rang + 'e'} sur ${nombre(d.total)} ferme${d.total > 1 ? 's' : ''}</b>` + (haut.includes(m) ? '' : ligneCl(m));
+  } catch (e) { if (num === clNum) $('cll').innerHTML = `<p>${esc(e.message)}</p>`; }
+}
+$('clp').onclick = (e) => { const b = e.target.closest('button'); if (b) classement(b.dataset.par, clZone); }; $('clz').onclick = (e) => { const b = e.target.closest('button'); if (b) classement(clPar, b.dataset.zone); };
+$('clx').onclick = () => { clNum++; $('clt').hidden = true; };
 /* ---------- démarrage ---------- */
 boutons();
 api('compte').then(async (r) => { moi = r.joueur; boutons(); if (moi && jeu.demo) await rattacher(); }).catch((e) => { dispo = e.code === 0 || e.code === 500; if (e.code === 0) dispo = true; if (e.code === 503 || e.code === 404) dispo = false; boutons(); });

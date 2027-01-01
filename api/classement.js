@@ -1,0 +1,14 @@
+/* Classement des fermes, pour les joueurs connectés : par niveau, récolte ou surface, en France ou dans sa région. */
+const { q, Erreur, route, joueur } = require('./_commun');
+/* expressions fixes : rien de ce qu'envoie le navigateur n'entre dans la requête */
+const ORDRE = { niveau: 'coalesce(f.niveau,1) desc,coalesce(f.points,0) desc', recolte: 'coalesce(f.recolte,0) desc', surface: 'f.ha desc' };
+module.exports = route(async (req) => {
+  const j = await joueur(req), u = new URL(req.url, 'http://x').searchParams, par = u.get('par') || 'niveau';
+  if (!Object.hasOwn(ORDRE, par)) throw new Erreur(400, 'Classement inconnu.');
+  const l = await q(
+    `with c as (select j.id,j.pseudo,j.ferme,j.commune_nom,j.departement,f.ha,coalesce(f.niveau,1) niveau,coalesce(f.recolte,0) recolte,
+       rank() over (order by ${ORDRE[par]})::int rang,count(*) over ()::int total,row_number() over (order by ${ORDRE[par]},f.maj)::int n
+       from joueurs j join fermes f on f.joueur=j.id where (j.visible or j.id=$1) and ($2='' or j.region=$2))
+     select * from c where n<=50 or id=$1 order by n`, [j.id, u.get('zone') === 'region' ? j.region : '']);
+  return { total: l[0]?.total || 0, fermes: l.map(({ id, commune_nom, total, n, ...f }) => ({ ...f, commune: commune_nom, moi: id === j.id })) };
+});
