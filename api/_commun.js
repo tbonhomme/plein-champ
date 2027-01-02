@@ -55,6 +55,10 @@ create table if not exists coop_semaines(k text not null, semaine date not null,
 update joueurs j set coop=m.n from (values ('ceresia','valdorge'),('vivescia','grandsillon'),('emc2','blesane'),('lorca','moissonelle'),('caj','terrambelle')) m(o,n) where j.coop=m.o;
 with d as (delete from coop_livraisons where coop in ('ceresia','vivescia','emc2','lorca','caj') returning *) insert into coop_livraisons(joueur,coop,semaine,valeur,paye) select d.joueur,m.n,d.semaine,d.valeur,d.paye from d join (values ('ceresia','valdorge'),('vivescia','grandsillon'),('emc2','blesane'),('lorca','moissonelle'),('caj','terrambelle')) m(o,n) on m.o=d.coop on conflict(joueur,semaine,coop) do update set valeur=coop_livraisons.valeur+excluded.valeur;
 with d as (delete from coop_semaines where k in ('ceresia','vivescia','emc2','lorca','caj') returning *) insert into coop_semaines(k,semaine,objectif) select m.n,d.semaine,d.objectif from d join (values ('ceresia','valdorge'),('vivescia','grandsillon'),('emc2','blesane'),('lorca','moissonelle'),('caj','terrambelle')) m(o,n) on m.o=d.k on conflict do nothing;
+create table if not exists epis(joueur uuid not null references joueurs(id) on delete cascade, jour date not null, i integer not null, n integer not null, cree timestamptz not null default now(), primary key(joueur,jour,i));
+create index if not exists epis_jour on epis(jour);
+create table if not exists epis_clos(semaine date primary key);
+create table if not exists epis_prix(joueur uuid not null references joueurs(id) on delete cascade, semaine date not null, rang integer not null, epis integer not null, euros integer not null, paye boolean not null default false, primary key(joueur,semaine));
 create table if not exists cours(k text primary key, niveau real not null, maj timestamptz not null);
 create table if not exists cours_jour(k text not null, jour date not null, indice real not null, tonnes real not null default 0, maj timestamptz not null, primary key(k,jour));
 create table if not exists cours_poids(joueur uuid primary key references joueurs(id) on delete cascade, jour date not null, valeur real not null, avant real not null default 0);
@@ -126,6 +130,11 @@ async function joueur(req, obligatoire = true) {
   return j || null;
 }
 
+/* épis de la semaine : lundi à dimanche, heure de Paris. À égalité, la ferme qui a atteint son total la première passe devant */
+const LUNDI = `date_trunc('week',now() at time zone 'Europe/Paris')::date`, GAINS = [150000, 100000, 75000, 50000, 40000, 30000, 25000, 20000, 15000, 10000];
+const CLASSE_EPIS = (quand) => `select j.id,date_trunc('week',e.jour)::date semaine,sum(e.n)::int epis,row_number() over (partition by date_trunc('week',e.jour) order by sum(e.n) desc,max(e.cree),j.id)::int rang
+  from epis e join joueurs j on j.id=e.joueur where j.visible and ${quand} group by j.id,date_trunc('week',e.jour)`;
+
 /* enveloppe commune : même origine exigée pour toute écriture, erreurs internes jamais renvoyées au joueur */
 const route = (f) => async (req, res) => {
   const rep = (code, corps) => { res.statusCode = code; res.setHeader('Content-Type', 'application/json; charset=utf-8'); res.setHeader('Cache-Control', 'no-store'); res.end(JSON.stringify(corps)); };
@@ -146,4 +155,4 @@ const route = (f) => async (req, res) => {
     rep(500, { erreur: 'Le serveur a rencontré un problème. Réessayez dans un instant.' });
   }
 };
-module.exports = { configuree, q, Erreur, route, limite, ip, chiffrer, verifier, codeSecours, normCode, ouvrir, fermer, joueur };
+module.exports = { configuree, q, Erreur, route, limite, ip, chiffrer, verifier, codeSecours, normCode, ouvrir, fermer, joueur, LUNDI, GAINS, CLASSE_EPIS };

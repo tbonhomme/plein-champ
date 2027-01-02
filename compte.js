@@ -115,6 +115,24 @@ async function coop(force, corps) {
 }
 window.coopVoir = () => { if (Date.now() - coopLe > 15000) coop(true); }; window.coopAgir = (c) => coop(true, c);
 setInterval(coop, 9000);
+/* ---------- épis : missions du jour envoyées au serveur, et prix des semaines finies ---------- */
+let epiLe = 0, occupeG = false;
+async function epis(force) {
+  const s = jeu.S; if (!moi || jeu.demo || !s || document.hidden || occupeG) return; const at = s.epA || [];
+  if (!force && !at.length && Date.now() - epiLe < 180000 || Date.now() - epiLe < 5000) return; occupeG = true; epiLe = Date.now();
+  try {
+    let d = null;
+    while (at.length) {
+      const [jour, i] = at[0];
+      try { d = await api('epis', 'POST', { action: 'gagner', jour, i }); } catch (e) { if (!(e.code >= 400 && e.code < 500 && e.code !== 401 && e.code !== 429)) throw e; }
+      at.shift(); if (d?.tout && jeu.S === s) jeu.toast('Toutes les missions du jour : +' + d.tout + ' épis de bonus');
+    }
+    window.EPI = d || await api('epis');
+    if (window.EPI.prix && jeu.S === s && !jeu.demo) { const r = await api('epis', 'POST', { action: 'toucher' }); window.EPI.prix = 0; jeu.prixE(r.prix); }
+  } catch {} finally { occupeG = false; jeu.panel(); }
+}
+window.episVoir = () => { if (Date.now() - epiLe > 15000) epis(true); }; window.classementEpis = () => classement('epis', 'france');
+setInterval(epis, 3000);
 window.coursVoir = () => { if (Date.now() - coursLe > 15000) cours(true); };
 setInterval(cours, 4000);
 /* ---------- entraide : chantiers proposés à tous et lots de paille ou de foin ---------- */
@@ -201,9 +219,10 @@ $('cars').addEventListener('click', (e) => { const g = e.target.closest('[data-i
 $('carl').addEventListener('click', (e) => { const b = e.target.closest('[data-i]'); if (b) montrer(+b.dataset.i); });
 $('carr').onclick = () => { choisi = null; dessiner(''); }; $('carx').onclick = () => { $('car').hidden = true; };
 /* ---------- classement ---------- */
-let clPar = 'niveau', clZone = 'france', clNum = 0;
-const nombre = (n) => Math.round(n).toLocaleString('fr-FR'), valeurCl = (f) => clPar === 'niveau' ? 'Niveau ' + f.niveau : clPar === 'recolte' ? nombre(f.recolte) + ' t' : f.ha.toFixed(1).replace('.', ',') + ' ha';
-const ligneCl = (f) => `<div class="row ${f.moi ? 'moi' : ''}"><span class="ra r${f.rang}">${f.rang}</span><div><b>${esc(f.ferme)}${f.moi ? ' (ma ferme)' : ''}</b><small>${esc(f.pseudo)}, ${esc(f.commune)} (${esc(f.departement)})${paysDe(f)}${clPar === 'niveau' ? '<br><b>' + jeu.titre(f.niveau) + '</b>' : ''}</small></div><span class="va">${valeurCl(f)}</span></div>`;
+let clPar = 'epis', clZone = 'france', clNum = 0;
+const nombre = (n) => Math.round(n).toLocaleString('fr-FR'), valeurCl = (f) => clPar === 'epis' ? nombre(f.epis) + ' épis' : clPar === 'niveau' ? 'Niveau ' + f.niveau : clPar === 'recolte' ? nombre(f.recolte) + ' t' : f.ha.toFixed(1).replace('.', ',') + ' ha';
+let clGains = [];
+const ligneCl = (f) => `<div class="row ${f.moi ? 'moi' : ''}"><span class="ra r${f.rang}">${f.rang}</span><div><b>${esc(f.ferme)}${f.moi ? ' (ma ferme)' : ''}</b><small>${esc(f.pseudo)}, ${esc(f.commune)} (${esc(f.departement)})${paysDe(f)}${clPar === 'niveau' ? '<br><b>' + jeu.titre(f.niveau) + '</b>' : ''}${clPar === 'epis' && clZone === 'france' && f.rang <= 10 ? '<br><b>gagne ' + nombre(clGains[f.rang - 1]) + ' €</b>' : ''}</small></div><span class="va">${valeurCl(f)}</span></div>`;
 async function classement(par = clPar, zone = clZone) {
   const ouvert = !$('clt').hidden, num = ++clNum; clPar = par; clZone = zone; $('clt').hidden = false;
   for (const b of $('clp').children) b.className = b.dataset.par === par ? 'on' : ''; for (const b of $('clz').children) b.className = b.dataset.zone === zone ? 'on' : '';
@@ -211,15 +230,16 @@ async function classement(par = clPar, zone = clZone) {
   try {
     if (!ouvert) { if (!jeu.demo) jeu.save(); await envoyer(true); }
     const d = await api(`classement?par=${par}&zone=${zone}`); if (num !== clNum) return;
+    clGains = d.gains || [];
     const m = d.fermes.find((f) => f.moi), haut = d.fermes.filter((f, i) => i < 50);
-    $('cll').innerHTML = haut.map(ligneCl).join('') || '<p>Aucune ferme classée pour le moment.</p>'; $('cll').scrollTop = 0;
+    $('cll').innerHTML = (par === 'epis' ? `<p>${d.visible ? 'Chaque mission du jour rapporte des épis. Lundi, les dix premières fermes de France gagnent des euros du jeu. À égalité, la première arrivée à son total passe devant.' : 'Votre ferme est masquée : elle ne participe pas au classement. Cochez « Afficher ma ferme » dans Mon compte.'}</p>` : '') + (haut.map(ligneCl).join('') || `<p>${par === 'epis' ? 'Personne n’a encore d’épi cette semaine. La première place est à prendre.' : 'Aucune ferme classée pour le moment.'}</p>`) + (d.avant?.length ? '<h3>Semaine dernière</h3>' + d.avant.map((f) => `<div class="row ${f.moi ? 'moi' : ''}"><span class="ra r${f.rang}">${f.rang}</span><div><b>${esc(f.ferme)}</b><small>${nombre(f.epis)} épis</small></div><span class="va">${nombre(f.euros)} €</span></div>`).join('') : ''); $('cll').scrollTop = 0;
     if (m) $('clm').innerHTML = `<b>Vous êtes ${m.rang === 1 ? '1er' : m.rang + 'e'} sur ${nombre(d.total)} ferme${d.total > 1 ? 's' : ''}</b>` + (haut.includes(m) ? '' : ligneCl(m));
   } catch (e) { if (num === clNum) $('cll').innerHTML = `<p>${esc(e.message)}</p>`; }
 }
 $('clp').onclick = (e) => { const b = e.target.closest('button'); if (b) classement(b.dataset.par, clZone); }; $('clz').onclick = (e) => { const b = e.target.closest('button'); if (b) classement(clPar, b.dataset.zone); };
 $('clx').onclick = () => { clNum++; $('clt').hidden = true; };
 /* ---------- pages : nouveautés, crédits, vie privée ---------- */
-const VERSION = '3.1', VU = 'plein-champ-version';
+const VERSION = '3.2', VU = 'plein-champ-version';
 function page(nom) {
   const a = document.querySelector(`#pgb [data-pg="${nom}"]`); if (!a) return;
   for (const x of document.querySelectorAll('#pgb article')) x.hidden = x !== a;
