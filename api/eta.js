@@ -1,6 +1,6 @@
 /* ETA entre joueurs : annuaire, chantier confié, encaissement. Le montant est toujours calculé ici. */
 const { q, Erreur, route, limite, joueur } = require('./_commun');
-const TAR = { labour: 220, dech: 110, herse: 130, vibro: 100, semis: 150, roule: 50, engrais: 50, traite: 50, bine: 120, etrille: 60, tour: 20, moisson: 320, arrache: 700, ensile: 450, fauche: 80, fane: 50, andaine: 50, presse: 130, ramasse: 90, fumier: 160 };
+const TAR = { labour: 220, dech: 110, herse: 130, vibro: 100, semis: 150, roule: 50, engrais: 50, lisier: 90, traite: 50, bine: 120, etrille: 60, tour: 20, moisson: 320, arrache: 700, ensile: 450, fauche: 80, fane: 50, andaine: 50, presse: 130, ramasse: 90, fumier: 160 };
 
 module.exports = route(async (req, res, c) => {
   const j = await joueur(req);

@@ -3,7 +3,7 @@ const { q, Erreur, route, joueur } = require('./_commun');
 const PAYS = ['fr', 'us', 'ca', 'br', 'cn', 'jp', 'sn'];
 const ent = (v, max) => Math.max(0, Math.min(max, Math.floor(Number(v) || 0)));
 
-const valide = (s) => s && s.v === 1 && Array.isArray(s.p) && s.p.length >= 7 && s.p.length <= 32 && Number.isFinite(s.ar) && Number.isFinite(s.t) && JSON.stringify(s).length <= 400000;
+const valide = (s) => s && s.v === 1 && Array.isArray(s.p) && s.p.length >= 7 && s.p.length <= 60 && Number.isFinite(s.ar) && Number.isFinite(s.t) && JSON.stringify(s).length <= 600000;
 
 module.exports = route(async (req, res, c) => {
   const j = await joueur(req);
@@ -14,7 +14,7 @@ module.exports = route(async (req, res, c) => {
   if (req.method !== 'PUT') throw new Erreur(405, 'Requête refusée.');
   const s = c.data, texte = JSON.stringify(s || null);
   if (!valide(s) || (c.autres !== undefined && !(Array.isArray(c.autres) && c.autres.length <= 7 && c.autres.every(valide)))) throw new Erreur(400, 'Cette sauvegarde n’est pas valide.');
-  const a = s.p.filter((p) => p && p.own), ha = Math.min(300, a.reduce((t, p) => t + (Number(p.w) * Number(p.h) || 0) / 10, 0));
+  const a = s.p.filter((p) => p && p.own), ha = Math.min(500, a.reduce((t, p) => t + (Number(p.w) * Number(p.h) || 0) / 10, 0));
   const v = [j.id, texte, ent(s.t / 22, 1e6) + 1, ha, a.length, ent(s.va, 30), s.eta && [0.9, 1, 1.15].includes(s.eta.t) ? s.eta.t : null, c.autres === undefined ? null : JSON.stringify(c.autres),
     Math.max(1, Math.min(ent(s.sg && s.sg.n, 200), 5 + ent(s.t / 22, 1e6))), ent(s.sg && s.sg.x, 1e6), Math.min(ent(s.rec, 1e7), (ent(s.t / 22, 1e6) + 1) * 3000), PAYS.includes(s.pays) ? s.pays : 'fr'];
   const avant = ent(c.version, 2e9);
